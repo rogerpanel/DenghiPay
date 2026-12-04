@@ -53,6 +53,359 @@ const changes = [
     original: `          <Text style={styles.footerText}>eipay.app</Text>`,
     replacement: `          <Text style={styles.footerText}>Expat Groupe</Text>`,
   },
+  // ---------------------------------------------------------------------------
+  // Smile ID (KYC tier 2). docs/EIPAY_INTEGRATION.md §1.4. Written by reading
+  // eipay at 0023755 and smile-identity-core 3.1.0, and exercised by
+  // infra/eipay-patches/smile-id.test.ts with Smile ID replaced by a stub.
+  // ---------------------------------------------------------------------------
+  {
+    what: "Smile ID: BVN and NIN compare the face with the ID authority's photo; documents go to Document Verification",
+    // Their choice of product: BVN/NIN → Enhanced KYC (5), a number lookup that
+    // never looks at the selfie the user just took; driving licence → Document
+    // Verification (6); every other document → Biometric KYC (1) with no ID
+    // number, although their own catalogue (id_types.json) marks all 1,346 of
+    // those "doc_verification". Now: BVN/NIN → Biometric KYC (1) with the number
+    // entered, every document → Document Verification (6). The number-format
+    // check in smileIdIdValidation.ts keeps its own copy of the old rule.
+    file: "app/lib/smileID.ts",
+    original: `import {
+  getJobTypeForIdType,
+  validateSmileIdIdInfo,
+  SmileIdValidationError,
+  type SmileIDIdInfo,
+} from "./smileIdIdValidation";
+
+export {
+  getJobTypeForIdType,
+  validateSmileIdIdInfo,
+  SmileIdValidationError,
+  type SmileIDIdInfo,
+};
+`,
+    replacement: `import {
+  getJobTypeForIdType as getNumberFormatJobType,
+  validateSmileIdIdInfo,
+  SmileIdValidationError,
+  type SmileIDIdInfo,
+} from "./smileIdIdValidation";
+
+export { validateSmileIdIdInfo, SmileIdValidationError, type SmileIDIdInfo };
+
+/** ID types checked by number against the ID authority (BVN, NIN). */
+export function isSmileIdNumberLookupType(idType: string): boolean {
+  return getNumberFormatJobType(idType) === 5;
+}
+
+/**
+ * The Smile ID product a submission uses. 1 = Biometric KYC: the number is
+ * looked up at the ID authority and the selfie compared with the authority's
+ * photo. 6 = Document Verification: the photographed document is checked and
+ * the selfie compared with the document.
+ */
+export function getJobTypeForIdType(idType: string): number {
+  return isSmileIdNumberLookupType(idType) ? 1 : 6;
+}
+
+/** True/false as Smile ID sends it: a boolean on some surfaces, a string on others. */
+export function smileIdFlag(value: unknown): boolean {
+  return value === true || value === "true";
+}
+
+/**
+ * Smile ID's verdict on one finished job. A job that succeeded is not enough
+ * for BVN/NIN: the authority must also have confirmed the number, or a job
+ * approved on the selfie alone while the authority was unreachable would pass.
+ */
+export function isSmileIdJobVerified(
+  idType: string | null | undefined,
+  job: { job_complete?: unknown; job_success?: unknown },
+  actions: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!smileIdFlag(job.job_complete) || !smileIdFlag(job.job_success)) {
+    return false;
+  }
+  if (idType && isSmileIdNumberLookupType(idType)) {
+    return actions?.Verify_ID_Number === "Verified";
+  }
+  return true;
+}
+
+function smileIdText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (!text || /^not (available|applicable|provided)$/i.test(text)) {
+    return undefined;
+  }
+  return text;
+}
+
+/**
+ * Name, ID number and date of birth as Smile ID returns them (FullName,
+ * IDNumber, DOB on the job result). The date is kept only as YYYY-MM-DD: the
+ * column is a date, and a document read by OCR can carry anything.
+ */
+export function readSmileIdPersonalInfo(
+  result: Record<string, unknown> | null | undefined,
+): { full_name?: string; id_number?: string; dob?: string } {
+  const r = result ?? {};
+  const dob = smileIdText(r.DOB);
+  return {
+    full_name: smileIdText(r.FullName),
+    id_number: smileIdText(r.IDNumber),
+    dob: dob && /^\\d{4}-\\d{2}-\\d{2}$/.test(dob) ? dob : undefined,
+  };
+}
+`,
+  },
+  {
+    what: "Smile ID: send BVN/NIN as an entered number, digits only",
+    // "entered" is what makes Biometric KYC look the number up at the authority.
+    file: "app/lib/smileID.ts",
+    original: `    const smileIdResult = await connection.submit_job(
+      smileIdPartnerParams,
+      images,
+      id_info,
+      options,
+    );`,
+    replacement: `    const smileIdResult = await connection.submit_job(
+      smileIdPartnerParams,
+      images,
+      isSmileIdNumberLookupType(id_info.id_type)
+        ? {
+            ...id_info,
+            id_number: (id_info.id_number ?? "").replace(/\\D/g, ""),
+            entered: "true",
+          }
+        : id_info,
+      options,
+    );`,
+  },
+  {
+    what: "Smile ID route: import the shared verdict and personal-details readers",
+    file: "app/api/kyc/smile-id/route.ts",
+    original: `import {
+  submitSmileIDJob,
+  SmileIdValidationError,
+  getJobTypeForIdType,
+  type SmileIDIdInfo,
+} from "@/app/lib/smileID";`,
+    replacement: `import {
+  submitSmileIDJob,
+  SmileIdValidationError,
+  getJobTypeForIdType,
+  isSmileIdJobVerified,
+  readSmileIdPersonalInfo,
+  smileIdFlag,
+  type SmileIDIdInfo,
+} from "@/app/lib/smileID";`,
+  },
+  {
+    what: "Smile ID route: a job still being checked is 'pending', not a failure",
+    // Document checks can go to a human reviewer and outlast the ~80 s the
+    // request waits. Their code answered "verification failed" and the user
+    // lost one of three tries, while the callback might promote them later.
+    // The modal already knows "pending" and polls /api/kyc/status. Only the
+    // document's country and type are noted for the callback, never a number:
+    // an unverified number would join this wallet to its real owner's limits.
+    file: "app/api/kyc/smile-id/route.ts",
+    original: `    let smileIdResult: SmileIdResultType = { job_complete: false };
+`,
+    replacement: `    let smileIdResult: SmileIdResultType = { job_complete: false };
+    const answerPending = async (pendingJobId: string) => {
+      if (tierFrom < 2) {
+        const { error: pendingSaveError } = await supabaseAdmin
+          .from("user_kyc_profiles")
+          .update({ id_type: id_info.id_type, id_country: id_info.country })
+          .eq("wallet_address", walletAddress);
+        if (pendingSaveError) {
+          report.failed({
+            ...idContext,
+            ...attemptContext,
+            stage: "profile_update",
+            reason: "supabase_error",
+            provider: "supabase",
+            providerCode: pendingSaveError.code,
+            detail: pendingSaveError.message,
+            tierFrom,
+            jobId: pendingJobId,
+          });
+        }
+      }
+      report.noop({
+        ...idContext,
+        ...attemptContext,
+        stage: "provider_verify",
+        reason: "provider_pending",
+        tierFrom,
+        jobId: pendingJobId,
+        jobType: getJobTypeForIdType(id_info.id_type),
+        statusCode: 200,
+      });
+      return NextResponse.json({
+        status: "pending",
+        message: "Verification is still being checked.",
+      });
+    };
+`,
+  },
+  {
+    what: "Smile ID route: read the verdict and details from where Smile ID puts them",
+    // The job status carries ResultText, Actions, FullName, IDNumber and DOB
+    // under \`result\`; their code looked for them one level up.
+    file: "app/api/kyc/smile-id/route.ts",
+    original: `      smileIdResult = { job_complete: false, ...result.smileIdResult };
+`,
+    replacement: `      const smileNested = result.smileIdResult?.result;
+      smileIdResult = {
+        job_complete: false,
+        ...(smileNested && typeof smileNested === "object" ? smileNested : {}),
+        ...result.smileIdResult,
+      };
+`,
+  },
+  {
+    what: "Smile ID route: waiting for the result timed out → pending",
+    file: "app/api/kyc/smile-id/route.ts",
+    original: `      // Misconfiguration and Smile ID transport failures both land here, and
+      // both look identical to the user ("verification failed").
+      report.failed({`,
+    replacement: `      // The job was accepted and is still running: smile-identity-core gave
+      // up polling for its result. The callback finishes it.
+      if (
+        err instanceof Error &&
+        err.message === "Timeout waiting for job status response."
+      ) {
+        return await answerPending("");
+      }
+      // Misconfiguration and Smile ID transport failures both land here, and
+      // both look identical to the user ("verification failed").
+      report.failed({`,
+  },
+  {
+    what: "Smile ID route: one rule for pass or fail, the same as the callback's",
+    file: "app/api/kyc/smile-id/route.ts",
+    original: `    const actions = smileIdResult?.Actions;
+    const isEnhancedKyc = actions?.Verify_ID_Number !== undefined;
+    const isBiometricKyc = !isEnhancedKyc;
+
+    let verificationSuccess = false;
+
+    if (isEnhancedKyc) {
+      // Enhanced KYC: Check if ID verification passed
+      verificationSuccess = actions.Verify_ID_Number === "Verified";
+    } else if (isBiometricKyc) {
+      // Biometric KYC: job is complete — check whether it succeeded
+      verificationSuccess =
+        smileIdResult.job_complete && smileIdResult.job_success;
+    }
+`,
+    replacement: `    if (!smileIdFlag(smileIdResult.job_complete)) {
+      return await answerPending(job_id);
+    }
+
+    const verificationSuccess = isSmileIdJobVerified(
+      id_info.id_type,
+      smileIdResult,
+      smileIdResult?.Actions,
+    );
+`,
+  },
+  {
+    what: "Smile ID route: save the name, ID number and date of birth Smile ID returned",
+    // Without them the cross-border remit has no sender name or ID document
+    // to give Paycrest, which refuses the order.
+    file: "app/api/kyc/smile-id/route.ts",
+    original: `    const smileIdInfo = smileIdResult?.id_info || {};
+`,
+    replacement: `    const smileIdInfo: Record<string, string | undefined> =
+      readSmileIdPersonalInfo(smileIdResult);
+`,
+  },
+  {
+    what: "Smile ID callback: import the shared verdict and personal-details readers",
+    file: "app/api/kyc/smile-id/callback/route.ts",
+    original: `import { getSmileIdJobStatus } from "@/app/lib/smileID";`,
+    replacement: `import {
+  getSmileIdJobStatus,
+  isSmileIdJobVerified,
+  readSmileIdPersonalInfo,
+} from "@/app/lib/smileID";`,
+  },
+  {
+    what: "Smile ID callback: a confirmed ID number no longer overrides a failed job",
+    // Their rule promoted the user whenever the number was "Verified", even if
+    // the job itself failed (for instance on the face comparison).
+    file: "app/api/kyc/smile-id/callback/route.ts",
+    original: `    const statusIsEnhancedKyc = statusActions.Verify_ID_Number !== undefined;
+    // SmileID returns booleans or "true"/"false" strings depending on surface
+    const flag = (v: unknown) => v === true || v === "true";
+    const confirmed = statusIsEnhancedKyc
+      ? statusActions.Verify_ID_Number === "Verified"
+      : flag(jobStatus?.job_complete) && flag(jobStatus?.job_success);
+`,
+    replacement: `    const reportedIdType = jobStatus?.result?.IDType;
+    const confirmed = isSmileIdJobVerified(
+      existing.id_type ??
+        (typeof reportedIdType === "string" ? reportedIdType : null),
+      jobStatus ?? {},
+      statusActions,
+    );
+`,
+  },
+  {
+    what: "Smile ID callback: read the personal details from where Smile ID puts them",
+    file: "app/api/kyc/smile-id/callback/route.ts",
+    original: `    signedIdInfo = statusResult.id_info ?? statusResult.ID_Info ?? {};
+`,
+    replacement: `    signedIdInfo = readSmileIdPersonalInfo(statusResult);
+`,
+  },
+  {
+    what: "Smile ID callback: check the newly confirmed ID number against other accounts",
+    // The number is written only next to the country and type the submission
+    // noted; two of the three would match every holder of that document type.
+    file: "app/api/kyc/smile-id/callback/route.ts",
+    original: `  if (
+    newTier >= 2 &&
+    existing.id_number &&
+    existing.is_injected_wallet !== true
+  ) {
+    const { data: idOwner, error: idOwnerError } = await supabaseAdmin
+      .from("user_kyc_profiles")
+      .select("wallet_address")
+      .eq("id_country", existing.id_country)
+      .eq("id_type", existing.id_type)
+      .eq("id_number", existing.id_number)
+`,
+    replacement: `  const idNumberForProfile: string | undefined =
+    (existing.id_country && existing.id_type
+      ? smileIdInfo.id_number
+      : undefined) ||
+    existing.id_number ||
+    undefined;
+  if (
+    newTier >= 2 &&
+    idNumberForProfile &&
+    existing.is_injected_wallet !== true
+  ) {
+    const { data: idOwner, error: idOwnerError } = await supabaseAdmin
+      .from("user_kyc_profiles")
+      .select("wallet_address")
+      .eq("id_country", existing.id_country)
+      .eq("id_type", existing.id_type)
+      .eq("id_number", idNumberForProfile)
+`,
+  },
+  {
+    what: "Smile ID callback: save the confirmed ID number and give the tries back",
+    file: "app/api/kyc/smile-id/callback/route.ts",
+    original: `      ...(smileIdInfo.dob ? { date_of_birth: smileIdInfo.dob } : {}),
+`,
+    replacement: `      ...(smileIdInfo.dob ? { date_of_birth: smileIdInfo.dob } : {}),
+      ...(idNumberForProfile ? { id_number: idNumberForProfile } : {}),
+      attempts: 0,
+`,
+  },
 ];
 
 let applied = 0;
@@ -60,7 +413,12 @@ let already = 0;
 for (const c of changes) {
   const text = readFileSync(c.file, "utf8");
   const has = (s) => s !== "" && text.includes(s);
-  if (has(c.original)) {
+  // The replacement is looked for first: several of them contain the block
+  // they replace, and would otherwise be applied a second time.
+  if (has(c.replacement)) {
+    console.log(`eipay patch: already fixed — ${c.what}`);
+    already++;
+  } else if (has(c.original)) {
     if (text.split(c.original).length !== 2) {
       console.error(`eipay patch: ${c.file} has the original block more than once — review it — ${c.what}`);
       process.exit(1);
@@ -68,9 +426,6 @@ for (const c of changes) {
     writeFileSync(c.file, text.replace(c.original, () => c.replacement));
     console.log(`eipay patch: applied — ${c.what}`);
     applied++;
-  } else if (c.replacement !== "" && has(c.replacement)) {
-    console.log(`eipay patch: already fixed — ${c.what}`);
-    already++;
   } else if (c.replacement === "") {
     // A removal whose block is gone: done upstream, or the code moved. The
     // first is fine; the second is caught by the review of their changes.
