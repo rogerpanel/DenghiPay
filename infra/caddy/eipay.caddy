@@ -33,8 +33,21 @@
 	# Not for search engines while it is under test.
 	header X-Robots-Tag "noindex, nofollow"
 
+	# The privacy notice for identity verification, a static page written by the
+	# deploy script from infra/caddy/eipay-privacy.html. Open to everyone:
+	# Smile ID links to it on the consent screen a person sees before the camera
+	# opens. Nothing of the app is behind this path. If the deploy script did
+	# not write the page (no contact details in eipay.env), this answers 404.
+	@notice path /privacy
+	handle @notice {
+		root * /etc/caddy/sites
+		rewrite * /eipay-privacy.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	@gated {
-		not path /api/kyc/smile-id/callback /manifest.json /manifest.webmanifest
+		not path /api/kyc/smile-id/callback /manifest.json /manifest.webmanifest /privacy
 		not header Cookie *eipay_tester={$EIPAY_TEST_GATE_TOKEN}*
 	}
 	# In a route, directives run in the order written: the cookie is set only

@@ -1,0 +1,203 @@
+<!doctype html>
+<!--
+  eipay's privacy notice for identity verification, served at /privacy on the
+  eipay address by Caddy (infra/caddy/eipay.caddy), outside the testers' gate:
+  Smile ID shows this address to a person before the camera opens, and that
+  person cannot log in. Static on purpose — no script, nothing from the app.
+
+  The deploy script fills in the operator's address and the contact mailbox
+  from eipay.env (the two placeholders in section 1) and does not
+  publish the page without them. The text describes what the code does
+  (docs/EIPAY_INTEGRATION.md §1.5); counsel has not yet reviewed it.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy notice: identity verification — eipay</title>
+    <style>
+      body {
+        margin: 0;
+        font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        color: #1b1b1f;
+        background: #fff;
+      }
+      main {
+        max-width: 44rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 4rem;
+      }
+      h1 {
+        font-size: 1.6rem;
+        line-height: 1.25;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin-top: 2rem;
+      }
+      .meta {
+        color: #5a5a66;
+      }
+      address {
+        font-style: normal;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          color: #ececf1;
+          background: #121217;
+        }
+        .meta {
+          color: #a0a0ad;
+        }
+        a {
+          color: #9db8ff;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy notice: identity verification</h1>
+      <p class="meta">eipay · Last updated 4 December 2026</p>
+
+      <p>
+        This notice explains what happens to your personal information when you verify your identity
+        in eipay. It applies in addition to the eipay Privacy Policy, which you can read inside the
+        app.
+      </p>
+
+      <h2>1. Who is responsible for your information</h2>
+      <p>
+        eipay is operated by <strong>COGEL SARL</strong> (La Congolaise de Courtage Géologie et
+        Logistique), a company registered in the Democratic Republic of the Congo. COGEL SARL decides
+        why and how your information is used and is responsible for it.
+      </p>
+      <address>
+        COGEL SARL<br />
+        @@OPERATOR_ADDRESS@@<br />
+        Email: <a href="mailto:@@PRIVACY_EMAIL@@">@@PRIVACY_EMAIL@@</a>
+      </address>
+
+      <h2>2. What we collect when you verify</h2>
+      <ul>
+        <li><strong>Your phone number</strong>, confirmed with a code sent by SMS.</li>
+        <li>
+          <strong>Your identity document</strong>: the country that issued it, its type and, where
+          you enter one, its number (for example a BVN or NIN in Nigeria).
+        </li>
+        <li>
+          <strong>Photographs you take in the app</strong>: a selfie, a short series of images that
+          show a live person is in front of the camera, and, for a document, pictures of the
+          document.
+        </li>
+        <li>
+          <strong>What the check returns</strong>: your name, date of birth and document number as
+          read from the document or confirmed by the authority that issued it, whether the check
+          passed, and a reference number for it.
+        </li>
+        <li>
+          <strong>For higher limits only</strong>: your home address and a document that proves it.
+        </li>
+      </ul>
+      <p>
+        The selfie and the images of your face are biometric information. We ask for your agreement
+        before the camera opens.
+      </p>
+
+      <h2>3. Why we use it</h2>
+      <ul>
+        <li>
+          To know who our customers are, as the laws against money laundering and the financing of
+          terrorism require of a payment service.
+        </li>
+        <li>To make sure one person and one identity document are not used for several accounts.</li>
+        <li>To apply the transfer limit that matches how far you have been verified.</li>
+        <li>To prevent and investigate fraud, and to answer lawful requests from authorities.</li>
+        <li>
+          To give the payment network the sender details it must have before it accepts a transfer
+          from one country to another.
+        </li>
+      </ul>
+      <p>
+        We rely on our legal obligations and, for the comparison of your face, on your consent. You
+        may refuse or later withdraw that consent; the features that need a verified identity will
+        then not be available to you.
+      </p>
+
+      <h2>4. Who receives it</h2>
+      <ul>
+        <li>
+          <strong>Smile ID</strong> (Smile Identity), which carries out the check for us. It receives
+          your photographs and document details, compares your face with the document or with the
+          record held by the authority that issued it, and returns the result to us.
+        </li>
+        <li>
+          <strong>The authority that issued your document</strong>, or the body that keeps its
+          register, where a number is checked against its records.
+        </li>
+        <li><strong>Dojah</strong>, which checks a proof of address, if you provide one.</li>
+        <li>
+          <strong>Paycrest and the payment provider that handles your transfer</strong>. For a
+          transfer from one country to another they receive your name, date of birth, and the type
+          and number of your identity document.
+        </li>
+        <li>
+          <strong>The companies that send our SMS codes and host our systems and database</strong>,
+          which act on our instructions.
+        </li>
+        <li>Regulators, courts and law-enforcement bodies, where the law requires it.</li>
+      </ul>
+      <p>We do not sell your information, and we do not use it for advertising.</p>
+
+      <h2>5. Where it is kept</h2>
+      <p>
+        The photographs you take for the identity check pass through our server to Smile ID and are
+        not kept by us; Smile ID keeps them under its agreement with us and its own privacy policy.
+        We keep the result of the check and the details listed in section 2, and a proof-of-address
+        document if you upload one.
+      </p>
+      <p>
+        Our service providers may store or process your information outside the country you live in.
+        Where the law requires safeguards for such a transfer, we put them in place.
+      </p>
+
+      <h2>6. How long we keep it</h2>
+      <p>
+        We keep your verification details for as long as you have an account and, after it is closed,
+        for the period the law requires records of customers and transactions to be kept. After that
+        we delete them or make them anonymous.
+      </p>
+
+      <h2>7. Automated checks</h2>
+      <p>
+        The comparison of your face and the reading of your document are done by software, and in
+        some cases reviewed by Smile ID's staff. If a check fails and you believe it is wrong, write
+        to us and a person will look at it.
+      </p>
+
+      <h2>8. Your rights</h2>
+      <p>
+        Depending on the law where you live, you may ask us for a copy of your information, to
+        correct it, to delete it, to restrict or object to its use, or to move it to another
+        provider, and you may withdraw your consent. We may have to keep some information where the
+        law obliges us to. To use any of these rights, write to the email address in section 1.
+      </p>
+      <p>You may also complain to the data protection authority of your country:</p>
+      <ul>
+        <li>Nigeria: Nigeria Data Protection Commission</li>
+        <li>Kenya: Office of the Data Protection Commissioner</li>
+        <li>Tanzania: Personal Data Protection Commission</li>
+        <li>Uganda: Personal Data Protection Office</li>
+      </ul>
+
+      <h2>9. Age</h2>
+      <p>eipay is for people aged 18 or over. Do not verify an identity that is not your own.</p>
+
+      <h2>10. Changes to this notice</h2>
+      <p>
+        If we change this notice we will publish the new version at this address with its date. If
+        the change is significant we will tell you in the app.
+      </p>
+    </main>
+  </body>
+</html>

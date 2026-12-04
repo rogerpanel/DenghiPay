@@ -285,6 +285,26 @@ if [ "$EIPAY" = "1" ]; then
   export EIPAY_HOSTNAME EIPAY_ENV_FILE EIPAY_TEST_USER EIPAY_TEST_PASSWORD_HASH EIPAY_TEST_GATE_TOKEN
 
   cp infra/caddy/eipay.caddy .caddy-sites/
+  # The privacy notice for identity verification, public at /privacy (Smile ID
+  # links to it before the camera opens). It names the operator's address and a
+  # mailbox that someone reads; both come from eipay.env, and without them the
+  # page is not published rather than published with a gap in it.
+  privacy_email="$(eipay_val PRIVACY_CONTACT_EMAIL)"
+  operator_address="$(eipay_val OPERATOR_ADDRESS)"
+  if [ -z "$privacy_email" ] || [ -z "$operator_address" ]; then
+    echo "  ! no privacy notice at https://${EIPAY_HOSTNAME}/privacy: set PRIVACY_CONTACT_EMAIL and OPERATOR_ADDRESS in eipay.env"
+  elif ! [[ "$privacy_email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+    echo "✗ PRIVACY_CONTACT_EMAIL in eipay.env is not an email address" >&2; exit 1
+  else
+    html_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' <<<"$1"; }
+    notice="$(cat infra/caddy/eipay-privacy.html)"
+    # The replacements are quoted so that bash does not read "&" in them as
+    # "the text that matched".
+    notice="${notice//@@PRIVACY_EMAIL@@/"$privacy_email"}"
+    notice="${notice//@@OPERATOR_ADDRESS@@/"$(html_escape "$operator_address")"}"
+    printf '%s\n' "$notice" > .caddy-sites/eipay-privacy.html
+    echo "  privacy notice https://${EIPAY_HOSTNAME}/privacy (public)"
+  fi
   # On a bare domain (eipay.money), also answer on www. and send it to the bare
   # name. Needs a DNS record for www too; without one, only that redirect fails.
   if [[ "$EIPAY_HOSTNAME" =~ ^[a-z0-9-]+\.[a-z]+$ ]]; then

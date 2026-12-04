@@ -122,7 +122,19 @@ elif [ "${code:-0}" -ge 400 ] 2>/dev/null; then
 else
   bad "Smile ID callback answered ${code:-nothing} to an unsigned call"
 fi
-#    nTZS webhook: unused while Tanzania goes through Paycrest, and it accepts
+#    The privacy notice Smile ID links to: readable without the testers' login,
+#    complete, and the only thing that path gives away.
+notice="$(curl -s -m 10 -w '\n%{http_code}' "$BASE/privacy")"
+code="${notice##*$'\n'}"
+if [ "$code" = "404" ]; then
+  log "NOTE  no privacy notice at /privacy yet (PRIVACY_CONTACT_EMAIL and OPERATOR_ADDRESS in eipay.env)"
+elif [ "$code" = "200" ] && grep -q 'identity verification' <<<"$notice" && ! grep -q '@@' <<<"$notice"; then
+  ok "privacy notice public at /privacy, contact details filled in"
+else
+  bad "privacy notice at /privacy answered ${code:-nothing}, or is incomplete"
+fi
+code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$BASE/privacy/")"
+[ "$code" = "401" ] && ok "nothing else is open under /privacy (401)" || bad "/privacy/ answered ${code} without a login"
 #    unsigned calls without NTZS_WEBHOOK_SECRET, so it must not be open.
 hdrs="$(post_unsigned /api/webhooks/ntzs)"
 code="$(echo "$hdrs" | tr -d '\r' | awk 'NR==1{print $2}')"

@@ -269,6 +269,37 @@ Still open after these changes:
 - These five findings go to the developers with the others; each patch reports
   "already fixed" once their repository has the change.
 
+### 1.5 The privacy notice Smile ID links to
+
+Smile ID's portal asks for a "Data Privacy Policy URL" and shows it on the
+consent screen before the camera opens. eipay's own pages cannot serve:
+
+- `/privacy-policy` and `/kyc-policy` are behind the testers' gate, and need
+  the whole application bundle to display.
+- `/kyc-policy` is not the Company's text: it says Paycrest Inc. operates and
+  owns eipay and gives `legal@paycrest.io` as the contact. It must be replaced
+  or removed before go-live.
+- `/privacy-policy` names COGEL SARL but gives `contact@eipay.com`, a domain
+  the Company does not hold (its domain is `eipay.money`).
+
+So the address given to Smile ID is **`https://eipay.money/privacy`**: one
+static page (`infra/caddy/eipay-privacy.html`), served by Caddy outside the
+gate, with no script and nothing of the application behind it. It covers
+identity verification only and says what the code does with the data: what is
+collected, that Smile ID, Dojah, Paycrest and its payment providers receive
+it, that the photographs are not kept on our side, and the rights and
+regulators for the four countries.
+
+The page prints the operator's registered address and a contact mailbox. Both
+come from `eipay.env` (`OPERATOR_ADDRESS`, `PRIVACY_CONTACT_EMAIL`); without
+them the deploy script does not publish it and `/privacy` answers 404.
+
+**Counsel has not reviewed the text.** Three things in it are theirs to
+settle: the retention period (the page says "the period the law requires"),
+the lawful basis per country, and whether "Expat Groupe" must appear as a
+trading name (§1.2). The mailbox must exist and be read: a request under
+Nigeria's NDPA or Kenya's DPA has a deadline.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
