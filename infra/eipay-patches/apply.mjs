@@ -406,6 +406,30 @@ export function readSmileIdPersonalInfo(
       attempts: 0,
 `,
   },
+  {
+    what: "privacy policy (English): contact@eipay.money instead of contact@eipay.com",
+    // eipay.com is not the Company's domain; a customer's request sent there
+    // reaches someone else (docs/EIPAY_INTEGRATION.md §1.5).
+    file: "app/components/PrivacyPolicy.tsx",
+    original: `        <Link href="mailto:contact@eipay.com" className="font-bold text-blue-500">
+          contact@eipay.com
+        </Link>`,
+    replacement: `        <Link href="mailto:contact@eipay.money" className="font-bold text-blue-500">
+          contact@eipay.money
+        </Link>`,
+  },
+  {
+    what: "privacy policy (French): contact@eipay.money instead of contact@eipay.com",
+    // eipay.com is not the Company's domain; a customer's request sent there
+    // reaches someone else (docs/EIPAY_INTEGRATION.md §1.5).
+    file: "app/components/PrivacyPolicyFr.tsx",
+    original: `        <Link href="mailto:contact@eipay.com" className="font-bold text-blue-500">
+          contact@eipay.com
+        </Link>`,
+    replacement: `        <Link href="mailto:contact@eipay.money" className="font-bold text-blue-500">
+          contact@eipay.money
+        </Link>`,
+  },
 ];
 
 let applied = 0;

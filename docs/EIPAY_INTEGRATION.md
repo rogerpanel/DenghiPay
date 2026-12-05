@@ -280,7 +280,9 @@ consent screen before the camera opens. eipay's own pages cannot serve:
   owns eipay and gives `legal@paycrest.io` as the contact. It must be replaced
   or removed before go-live.
 - `/privacy-policy` names COGEL SARL but gives `contact@eipay.com`, a domain
-  the Company does not hold (its domain is `eipay.money`).
+  the Company does not hold (its domain is `eipay.money`). Our build
+  replaces it with `contact@eipay.money` in the English and French pages; that
+  mailbox must exist before the gate comes off.
 
 So the address given to Smile ID is **`https://eipay.money/privacy`**: one
 static page (`infra/caddy/eipay-privacy.html`), served by Caddy outside the
@@ -340,6 +342,22 @@ moves files.
    chown root:root /root/DenghiPay/eipay.env
    chmod 600 /root/DenghiPay/eipay.env
    ```
+
+**Changing a value later.** Do not copy a fresh `eipay.env` over the one on
+the server: it holds keys the deploy script generated once, and a new
+`ENCRYPTION_KEY` makes saved recipients unreadable. Merge instead. Short values
+can be typed in the console:
+
+```
+infra/scripts/eipay-env-set.sh SMILE_IDENTITY_PARTNER_ID OPERATOR_ADDRESS
+```
+
+A long key goes up in a small file holding only the new `KEY=value` lines
+(`scp … smile.env deploy@62.238.23.185:~/`), then:
+
+```
+infra/scripts/eipay-env-set.sh --from /home/deploy/smile.env
+```
 
 The deploy script writes the values that follow from the deployment itself
 (`APP_URL`, `NEXT_PUBLIC_APP_URL`, `SMILE_ID_CALLBACK_URL`, `PRIVY_JWKS_URL`)
