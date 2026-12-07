@@ -335,6 +335,15 @@ $COMPOSE run --rm migrate
 
 echo "→ starting"
 $COMPOSE up -d --remove-orphans
+if [ "$TLS" = "1" ]; then
+  # Caddy reads its site files once, when it starts, and `up -d` leaves a
+  # running container alone when only a mounted file changed. The sites
+  # directory is also recreated on every run, which leaves a running Caddy
+  # looking at the old, deleted one. Without this, a change to eipay.caddy did
+  # not take effect (7 Dec: /privacy stayed behind the testers' gate). The
+  # certificates are in a volume; the address is away for a few seconds.
+  $COMPOSE up -d --force-recreate --no-deps caddy
+fi
 
 # --------------------------------------------------------------- verifying
 wait_for() {
