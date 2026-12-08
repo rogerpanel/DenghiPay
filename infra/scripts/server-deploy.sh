@@ -257,6 +257,14 @@ if [ "$EIPAY" = "1" ]; then
   if [ -n "$(eipay_val NTZS_API_KEY)" ] && [ -z "$(eipay_val NTZS_WEBHOOK_SECRET)" ]; then
     echo "✗ NTZS_API_KEY is set without NTZS_WEBHOOK_SECRET: the webhook would accept unsigned calls." >&2; exit 1
   fi
+  # Smile ID's sandbox returns whatever outcome this asks for. The code sends
+  # it only in sandbox mode; leaving it set next to production keys would mean
+  # nobody had looked at this file when going live.
+  if [ -n "$(eipay_val SMILE_ID_SANDBOX_RESULT)" ]; then
+    [ "$(eipay_val SMILE_IDENTITY_SERVER)" = "0" ] || {
+      echo "✗ SMILE_ID_SANDBOX_RESULT is set but SMILE_IDENTITY_SERVER is not 0: remove it from eipay.env before production." >&2; exit 1; }
+    echo "  ! Smile ID sandbox: every identity check returns outcome $(eipay_val SMILE_ID_SANDBOX_RESULT) (0 pass, 1 fail, 2 provisional). No real check is made."
+  fi
   echo "  eipay address https://${EIPAY_HOSTNAME} (add it to Privy's allowed domains)"
 
   # The testers' gate. One shared login, generated once, kept in MoraPay's .env

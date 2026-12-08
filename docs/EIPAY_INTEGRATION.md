@@ -294,6 +294,24 @@ read that day):
 - **Production is live on the account, but BVN and NIN are not enabled** there
   yet; they must be asked for. Each production job is charged to the wallet.
 
+**Smile ID's second answer, 8 Dec**, and its legacy documentation
+(`legacy-docs.usesmileid.com`), read the same day:
+
+- The V2 sandbox is served, and there is no date for ending V2 in production.
+- The sandbox outcome is chosen by `sandbox_result` in the request's partner
+  parameters: `"0"` approved, `"1"` rejected, `"2"` provisional. eipay passed
+  the browser's partner parameters straight through, so a user could add it
+  themselves. Our build drops it from the browser's request and sends the
+  value of `SMILE_ID_SANDBOX_RESULT` from `eipay.env`, in sandbox mode only;
+  the deploy script refuses the setting next to production mode.
+- The documented job results match what our changes read: the verdict and
+  `Actions` under `result`; for a document, `FullName`, `IDNumber` and `DOB`
+  (as `YYYY-MM-DD`, or "Not Available"); for Biometric KYC,
+  `Verify_ID_Number: "Verified"`. The Biometric KYC examples show no name or
+  number in the result, so for BVN and NIN the profile keeps the number the
+  user entered and the name given at the phone step.
+- BVN and NIN in production: requested, with Smile ID's team.
+
 ### 1.5 The privacy notice Smile ID links to
 
 Smile ID's portal asks for a "Data Privacy Policy URL" and shows it on the

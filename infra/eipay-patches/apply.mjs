@@ -457,6 +457,35 @@ export function readSmileIdPersonalInfo(
             { "type": "VOTER_ID", "verification_method": "doc_verification" }
           ]`,
   },
+  {
+    what: "Smile ID: the sandbox outcome is chosen on the server, never by the browser",
+    // Smile ID's legacy sandbox returns approval, rejection or provisional
+    // approval according to partner_params.sandbox_result ("0", "1", "2";
+    // support, 8 Dec). Their code passes the browser's partner_params through
+    // unchanged, so in sandbox mode any user could approve themselves by
+    // adding the key. It is dropped from what the browser sent and taken from
+    // SMILE_ID_SANDBOX_RESULT instead, and only while the server is in
+    // sandbox mode; Smile ID ignores it in production in any case.
+    file: "app/lib/smileID.ts",
+    original: `  const smileIdPartnerParams = {
+    ...partner_params,
+    user_id,
+    job_id,
+    job_type: jobType,
+  };`,
+    replacement: `  const browserPartnerParams = { ...partner_params };
+  delete browserPartnerParams.sandbox_result;
+  const sandboxResult = process.env.SMILE_ID_SANDBOX_RESULT?.trim() ?? "";
+  const smileIdPartnerParams = {
+    ...browserPartnerParams,
+    user_id,
+    job_id,
+    job_type: jobType,
+    ...(sidServerMode === "0" && ["0", "1", "2"].includes(sandboxResult)
+      ? { sandbox_result: sandboxResult }
+      : {}),
+  };`,
+  },
 ];
 
 let applied = 0;

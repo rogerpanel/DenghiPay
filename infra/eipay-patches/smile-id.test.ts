@@ -77,13 +77,13 @@ jest.mock('@/app/lib/supabase', () => {
 import { POST as submit } from '@/app/api/kyc/smile-id/route';
 import { POST as callback } from '@/app/api/kyc/smile-id/callback/route';
 
-const submitRequest = (id_info: Record<string, string>) =>
+const submitRequest = (id_info: Record<string, string>, partner_params = {}) =>
   new NextRequest('https://eipay.test/api/kyc/smile-id', {
     method: 'POST',
     headers: { 'x-wallet-address': WALLET },
     body: JSON.stringify({
       images: [{ image_type_id: 2, image: 'x' }],
-      partner_params: {},
+      partner_params,
       id_info,
     }),
   });
@@ -118,6 +118,7 @@ beforeEach(() => {
   process.env.SMILE_IDENTITY_API_KEY = 'test-key';
   process.env.SMILE_ID_CALLBACK_URL = 'https://eipay.test/callback';
   process.env.SMILE_IDENTITY_SERVER = '0';
+  delete process.env.SMILE_ID_SANDBOX_RESULT;
   submitJob.mockReset();
   getJobStatus.mockReset();
   updates = [];
@@ -171,6 +172,26 @@ describe('submitting an ID', () => {
     expect(submitJob).not.toHaveBeenCalled();
     expect(updates).toEqual([]);
   });
+
+  it.each([
+    ['0', '1', '1'],
+    ['1', '0', undefined],
+  ])(
+    "in server mode %s with SMILE_ID_SANDBOX_RESULT=%s sends sandbox_result %s, never the browser's",
+    async (mode, setting, sent) => {
+      process.env.SMILE_IDENTITY_SERVER = mode;
+      process.env.SMILE_ID_SANDBOX_RESULT = setting;
+      submitJob.mockResolvedValue(finished({}, false));
+
+      await submit(
+        submitRequest({ country: 'KE', id_type: 'PASSPORT' }, { sandbox_result: '0', x: 'kept' }),
+      );
+
+      const [partnerParams] = submitJob.mock.calls[0];
+      expect(partnerParams.sandbox_result).toBe(sent);
+      expect(partnerParams.x).toBe('kept');
+    },
+  );
 
   it('refuses a BVN the authority did not confirm, even when the job succeeded', async () => {
     submitJob.mockResolvedValue(
