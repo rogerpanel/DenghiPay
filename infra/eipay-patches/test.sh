@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Applies the patches to a throwaway copy of an eipay checkout, type-checks the
+# result and runs smile-id.test.ts in it. The checkout itself is not touched;
+# it must have its dependencies installed (pnpm install --frozen-lockfile).
+#
+#   infra/eipay-patches/test.sh /path/to/eipay
+set -euo pipefail
+
+src="${1:?usage: test.sh /path/to/eipay}"
+here="$(cd "$(dirname "$0")" && pwd)"
+[ -d "$src/node_modules" ] || { echo "run 'pnpm install --frozen-lockfile' in $src first" >&2; exit 1; }
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+git -C "$src" archive HEAD | tar -x -C "$work"
+ln -s "$(cd "$src" && pwd)/node_modules" "$work/node_modules"
+
+cd "$work"
+node "$here/apply.mjs"
+cp "$here/smile-id.test.ts" __tests__/eipayPatchesSmileId.test.ts
+npx tsc --noEmit -p tsconfig.json
+# eipay's own jest setup assumes a browser (it stubs window.ethereum); the
+# routes run on the server, so these tests use its config without that setup,
+# and with "@/" resolved as the application does (theirs points it at app/).
+cat > jest.patches.config.js <<'JS'
+const base = require("./jest.config.js");
+module.exports = async () => ({
+  ...(await base()),
+  testEnvironment: "node",
+  setupFilesAfterEnv: [],
+  moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1" },
+});
+JS
+npx jest --config jest.patches.config.js __tests__/eipayPatchesSmileId.test.ts
+npx jest __tests__/smileIdIdValidation.test.ts
