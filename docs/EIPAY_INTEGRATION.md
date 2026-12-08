@@ -269,6 +269,31 @@ Still open after these changes:
 - These five findings go to the developers with the others; each patch reports
   "already fixed" once their repository has the change.
 
+**Smile ID's answers, 8 Dec 2026** (support ticket, and their documentation as
+read that day):
+
+- **eipay is built on Smile ID's legacy (V2) API** (`smile-identity-core` and
+  the v11 camera component). Smile ID recommends V3 for a new integration, and
+  its published documentation now describes V3 only. V3 is not a drop-in
+  change: the browser sends the job itself, Smile ID creates the job id, names
+  are collected as "user details", and the result arrives only by webhook. That
+  is a rewrite of eipay's KYC screens and both routes, for the developers.
+- **The sandbox's test identities are a V3 feature.** A result (clear, block,
+  attention, error) is chosen by the last name, given names and email in the
+  request, which eipay's V2 requests do not carry. How the legacy sandbox
+  answers eipay's requests is therefore not documented anywhere we can read;
+  the first sandbox BVN (`00000000000`, the sample number for the format) will
+  show it. If it is refused, the question for Smile ID is whether the V2
+  sandbox is still served, before any further work on this code.
+- **No test identity leaves a job pending**, so §5.2 row 14 cannot be shown in
+  the sandbox; it rests on the stubbed test.
+- **NIN is `NIN_V2`**, not `NIN_SLIP`: our build sends it so.
+- **Nigeria's Document Verification is passports, voter's cards and driving
+  licences only**: our build removes the other four Nigerian documents from
+  the list offered. Kenya, Tanzania and Uganda are as eipay lists them.
+- **Production is live on the account, but BVN and NIN are not enabled** there
+  yet; they must be asked for. Each production job is charged to the wallet.
+
 ### 1.5 The privacy notice Smile ID links to
 
 Smile ID's portal asks for a "Data Privacy Policy URL" and shows it on the

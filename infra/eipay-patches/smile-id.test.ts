@@ -155,6 +155,23 @@ describe('submitting an ID', () => {
     });
   });
 
+  it('sends a NIN as NIN_V2', async () => {
+    submitJob.mockResolvedValue(finished({ Actions: { Verify_ID_Number: 'Verified' } }));
+
+    await submit(submitRequest({ country: 'NG', id_type: 'NIN_SLIP', id_number: '12345678901' }));
+
+    expect(submitJob.mock.calls[0][2].id_type).toBe('NIN_V2');
+    expect(tierUpdate()).toMatchObject({ tier: 2, id_type: 'NIN_SLIP' });
+  });
+
+  it('refuses a Nigerian document Smile ID does not verify, without using a try', async () => {
+    const res = await submit(submitRequest({ country: 'NG', id_type: 'IDENTITY_CARD' }));
+
+    expect(res.status).toBe(400);
+    expect(submitJob).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
+  });
+
   it('refuses a BVN the authority did not confirm, even when the job succeeded', async () => {
     submitJob.mockResolvedValue(
       finished({

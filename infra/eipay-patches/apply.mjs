@@ -158,7 +158,7 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID: send BVN/NIN as an entered number, digits only",
+    what: "Smile ID: send BVN/NIN as an entered number, digits only, a NIN as NIN_V2",
     // "entered" is what makes Biometric KYC look the number up at the authority.
     file: "app/lib/smileID.ts",
     original: `    const smileIdResult = await connection.submit_job(
@@ -173,6 +173,8 @@ export function readSmileIdPersonalInfo(
       isSmileIdNumberLookupType(id_info.id_type)
         ? {
             ...id_info,
+            // Smile ID support, 8 Dec: "use NIN_V2 rather than NIN_SLIP".
+            id_type: /^NIN/i.test(id_info.id_type) ? "NIN_V2" : id_info.id_type,
             id_number: (id_info.id_number ?? "").replace(/\\D/g, ""),
             entered: "true",
           }
@@ -429,6 +431,31 @@ export function readSmileIdPersonalInfo(
     replacement: `        <Link href="mailto:contact@eipay.money" className="font-bold text-blue-500">
           contact@eipay.money
         </Link>`,
+  },
+  {
+    what: "Smile ID: offer for Nigeria only the documents Smile ID verifies there",
+    // Smile ID support, 8 Dec: for Nigeria, Document Verification covers
+    // "passports, voter's cards and driver's licences alone". The four types
+    // removed here would be refused by Smile ID and cost the user a try. (Its
+    // public coverage page, dated June 2026, still lists them; the answer for
+    // this account is the one followed.)
+    file: "app/api/kyc/smile-id/id_types.json",
+    original: `            { "type": "BVN", "verification_method": "biometric_kyc" },
+            { "type": "DRIVERS_LICENSE", "verification_method": "doc_verification" },
+            { "type": "IDENTITY_CARD", "verification_method": "doc_verification" },
+            { "type": "NIN_SLIP", "verification_method": "biometric_kyc" },
+            { "type": "PASSPORT", "verification_method": "doc_verification" },
+            { "type": "REGISTRATION_CERTIFICATE", "verification_method": "doc_verification" },
+            { "type": "RESIDENT_ID", "verification_method": "doc_verification" },
+            { "type": "TRAVEL_DOC", "verification_method": "doc_verification" },
+            { "type": "VOTER_ID", "verification_method": "doc_verification" }
+          ]`,
+    replacement: `            { "type": "BVN", "verification_method": "biometric_kyc" },
+            { "type": "DRIVERS_LICENSE", "verification_method": "doc_verification" },
+            { "type": "NIN_SLIP", "verification_method": "biometric_kyc" },
+            { "type": "PASSPORT", "verification_method": "doc_verification" },
+            { "type": "VOTER_ID", "verification_method": "doc_verification" }
+          ]`,
   },
 ];
 
