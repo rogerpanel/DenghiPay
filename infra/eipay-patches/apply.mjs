@@ -526,6 +526,102 @@ export function readSmileIdPersonalInfo(
               "Invalid or expired code. Please try again or request a new code.",`,
     replacement: `            error: "Invalid or expired code. Please try again or request a new code.",`,
   },
+  {
+    what: "tier 3: a helper that gives a try back when the fault was not the user's",
+    // docs/EIPAY_INTEGRATION.md §1.7, finding 3. Tier 2's route already does
+    // this for Smile ID outages; tier 3 charged a try for our own storage
+    // faults and for Dojah being unreachable.
+    file: "app/api/kyc/tier3-verify/route.ts",
+    original: `const SIGNED_URL_EXPIRY_SEC = 3600;`,
+    replacement: `const SIGNED_URL_EXPIRY_SEC = 3600;
+
+async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
+  const count = Number(countAfterThisTry);
+  if (!Number.isFinite(count) || count < 1) return;
+  const { error } = await supabaseAdmin
+    .from("user_kyc_profiles")
+    .update({ attempts: count - 1 })
+    .eq("wallet_address", walletAddress);
+  if (error) {
+    emitKycEvent({
+      step: "address_verification",
+      outcome: "error",
+      targetTier: 3,
+      walletAddress,
+      stage: "attempt_restore",
+      reason: "supabase_error",
+      detail: error.message,
+    });
+  }
+}`,
+  },
+  {
+    what: "tier 3: a storage fault shows a plain sentence and does not cost a try",
+    // Finding 2: the user was shown Supabase's message and instructions to
+    // create a bucket. The detail is in the kyc log line that follows.
+    file: "app/api/kyc/tier3-verify/route.ts",
+    original: `      const errorText = bucketMissing
+        ? \`\${msg} Create the "\${KYC_BUCKET}" bucket in Supabase (Dashboard → Storage, or migration), or set KYC_DOCUMENTS_BUCKET to an existing private bucket.\`
+        : msg ||
+          "Failed to upload document. Ensure the KYC storage bucket exists.";`,
+    replacement: `      const errorText = "We couldn't save your document. Please try again in a few minutes.";
+      await giveTryBack(walletAddress, newAttemptCount);`,
+  },
+  {
+    what: "tier 3: Dojah being unreachable shows a plain sentence, removes the upload and does not cost a try",
+    file: "app/api/kyc/tier3-verify/route.ts",
+    original: `    const dojahResult = await verifyUtilityBill(signedUrl, addressData);`,
+    replacement: `    let dojahResult: Awaited<ReturnType<typeof verifyUtilityBill>>;
+    try {
+      dojahResult = await verifyUtilityBill(signedUrl, addressData);
+    } catch (providerError) {
+      // Not configured, timed out, refused our key or answered with an error:
+      // none of it says anything about the user's document.
+      await supabaseAdmin.storage.from(KYC_BUCKET).remove([path]);
+      await giveTryBack(walletAddress, newAttemptCount);
+      report.failed({
+        ...addressContext,
+        ...attemptContext,
+        stage: "provider_verify",
+        reason: "provider_unavailable",
+        detail: providerError instanceof Error ? providerError.message : String(providerError),
+        statusCode: 502,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "We couldn't check your document just now. Please try again in a few minutes. This attempt was not counted.",
+        },
+        { status: 502 },
+      );
+    }`,
+  },
+  {
+    what: "tier 3: an unexpected fault shows a plain sentence, not the underlying error",
+    file: "app/api/kyc/tier3-verify/route.ts",
+    original: `    // Dojah often returns JSON in the thrown message; avoid double-encoding for clients.
+    let message = raw;
+    if (raw.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(raw) as { error?: string; message?: string };
+        message =
+          (typeof parsed.error === "string" && parsed.error) ||
+          (typeof parsed.message === "string" && parsed.message) ||
+          raw;
+      } catch {
+        // keep raw
+      }
+    }
+    return NextResponse.json(
+      { success: false, error: message || "Verification failed" },
+      { status: 500 },
+    );`,
+    replacement: `    return NextResponse.json(
+      { success: false, error: "Something went wrong on our side. Please try again in a few minutes." },
+      { status: 500 },
+    );`,
+  },
 ];
 
 let applied = 0;

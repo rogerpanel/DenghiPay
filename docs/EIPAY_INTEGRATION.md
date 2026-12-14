@@ -397,6 +397,10 @@ the account to tier 3 if Dojah's reply has `entity.result.status == "success"`.
 | 6   | The file type is taken from what the browser declares; the bytes are not inspected.                                                                                                                                                                                                        | Minor       |
 | 7   | Dojah is a Nigerian provider. Whether utility-bill analysis covers Kenya, Uganda and Tanzania is not known.                                                                                                                                                                                | Ask Dojah   |
 
+Findings 2 and 3 are fixed in our build (`apply.mjs`, tested by
+`tier3.test.ts`): storage faults and Dojah being unreachable now show a plain
+sentence and give the try back.
+
 Tier 3 should not be offered to testers as a real control until finding 1 is
 answered. Limits are per identity, per calendar month (UTC), from
 `NEXT_PUBLIC_KYC_TIER_{0..3}_MONTHLY` in `eipay.env`; tier 3 also accepts
