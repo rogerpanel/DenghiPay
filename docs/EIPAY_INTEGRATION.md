@@ -361,6 +361,22 @@ set (`infra/eipay-patches/apply.mjs`, tested by `phone.test.ts`). Once they
 are, +234 numbers move to KudiSMS with no further change. Twilio must allow
 SMS to Nigeria (Console → Messaging → Settings → Geo permissions).
 
+**The database is missing a column the phone step writes (found 14 Dec).**
+`send-otp` and `verify-otp` read and write
+`user_kyc_profiles.pending_phone_number`, but neither migration in the handover
+(`supabase/migrations/`) creates it, and the live database did not have it
+(Postgres 42703). Without it a code would be sent and then fail to save, so no
+phone could be verified whichever SMS service sent it. Added by hand in the
+Supabase SQL editor:
+
+```sql
+alter table public.user_kyc_profiles
+  add column if not exists pending_phone_number text null;
+```
+
+The developers should ship this as a migration; other columns may be missing in
+the same way and the live schema has not yet been compared with the code.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
