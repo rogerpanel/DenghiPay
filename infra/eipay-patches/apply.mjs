@@ -501,6 +501,31 @@ export function readSmileIdPersonalInfo(
     );
     const isNigerian = country === "NG" && kudiSmsReady;`,
   },
+  {
+    what: "phone codes: the SMS service's own error is logged, not shown to the user",
+    // 14 Dec: a tester's screen showed Twilio's refusal word for word, with the
+    // account id and a link into the operator's Twilio console. The detail
+    // stays in the kyc log line just above; the user gets a plain sentence.
+    file: "app/api/phone/send-otp/route.ts",
+    original: `        {
+          success: false,
+          error: result.error || result.message,
+        },
+        { status: 400 },`,
+    replacement: `        {
+          success: false,
+          error: "We couldn't send your verification code. Please try again in a few minutes.",
+        },
+        { status: 400 },`,
+  },
+  {
+    what: "phone codes: a failed code check shows a plain sentence, not the SMS service's error",
+    file: "app/api/phone/verify-otp/route.ts",
+    original: `            error:
+              checkResult.error ||
+              "Invalid or expired code. Please try again or request a new code.",`,
+    replacement: `            error: "Invalid or expired code. Please try again or request a new code.",`,
+  },
 ];
 
 let applied = 0;
