@@ -274,10 +274,20 @@ if [ "$EIPAY" = "1" ]; then
   if ! grep -qE '^EIPAY_TEST_PASSWORD_HASH=' .env || ! grep -qE '^EIPAY_TEST_GATE_TOKEN=' .env; then
     sed -i '/^EIPAY_TEST_/d' .env
     command -v openssl >/dev/null 2>&1 || { echo "✗ openssl is required" >&2; exit 1; }
-    # Read off the console screen by eye (it cannot copy), so no characters that
-    # look alike — 0/O, 1/l/I, 5/S, 2/Z, 8/B — and in groups of five.
-    EIPAY_TEST_PASSWORD="$(openssl rand -base64 96 | tr -dc 'abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRTUVWXY34679' \
-      | cut -c1-20 | sed -E 's/(.{5})(.{5})(.{5})(.{5})/\1-\2-\3-\4/')"
+    if [ -n "${EIPAY_TEST_PASSWORD:-}" ]; then
+      # A password chosen by the operator (14 Dec: to keep the one the testers
+      # already have): EIPAY_TEST_PASSWORD='…' infra/scripts/server-deploy.sh
+      if ! printf '%s' "$EIPAY_TEST_PASSWORD" | grep -qE '^[A-Za-z0-9-]{16,64}$'; then
+        echo "✗ EIPAY_TEST_PASSWORD must be 16 to 64 letters, digits or hyphens. Nothing was changed." >&2; exit 1
+      fi
+    else
+      # Read off the console screen by eye (it cannot copy) and typed blind, so
+      # lower case only and no characters that look alike (0/o, 1/l), in groups
+      # of five. 24 characters of 29 is about 116 bits.
+      EIPAY_TEST_PASSWORD="$(openssl rand -base64 192 | tr -dc 'abcdefghjkmnpqrstuvwxyz34679' \
+        | cut -c1-24 | sed -E 's/(.{6})(.{6})(.{6})(.{6})/\1-\2-\3-\4/')"
+      [ "${#EIPAY_TEST_PASSWORD}" -eq 27 ] || { echo "✗ could not generate a password; re-run." >&2; exit 1; }
+    fi
     hash="$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$EIPAY_TEST_PASSWORD")"
     { echo ""; echo "# eipay testers' gate (server-deploy.sh). Remove the EIPAY_TEST_* lines to issue a new password."
       echo "EIPAY_TEST_USER=tester"
