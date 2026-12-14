@@ -377,6 +377,32 @@ alter table public.user_kyc_profiles
 The developers should ship this as a migration; other columns may be missing in
 the same way and the live schema has not yet been compared with the code.
 
+### 1.7 Tier 3 (proof of address, Dojah): review of their code, 14 Dec
+
+Read, not yet run: no Dojah keys are on the server. `app/api/kyc/tier3-verify/route.ts`
+and `app/lib/dojah.ts` at eipay `0023755`.
+
+What it does: accepts one utility-bill image (JPEG, PNG or WebP, 5 MB) and a
+typed address from a tier-2 account, stores the image in the private Supabase
+bucket `kyc-documents`, hands Dojah a link valid for one hour, and promotes
+the account to tier 3 if Dojah's reply has `entity.result.status == "success"`.
+
+| #   | Finding                                                                                                                                                                                                                                                                                    | Weight      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| 1   | **The verdict is Dojah's status alone.** The name on the bill is never compared with the name verified at tier 2, `metadata.is_recent` is ignored, and nothing checks that the address Dojah read matches the one typed. Whether "success" already implies those has to be asked of Dojah. | Blocking    |
+| 2   | Dojah's own error text, and "Dojah is not configured: DOJAH_APP_ID…", are returned to the user's screen (the same fault as the Twilio message in §1.6).                                                                                                                                    | Fix in ours |
+| 3   | A Dojah outage or timeout uses up one of the account's five tries and does not give it back; tier 2's route does.                                                                                                                                                                          | Fix in ours |
+| 4   | Depends on the `kyc-documents` bucket. Both migrations create it, but the live database was already missing a column they do not (§1.6), so the bucket must be checked in Supabase → Storage.                                                                                              | Check       |
+| 5   | Approved bills are kept in the bucket with no retention period. The privacy notice names Dojah but gives no period for the bill.                                                                                                                                                           | Counsel     |
+| 6   | The file type is taken from what the browser declares; the bytes are not inspected.                                                                                                                                                                                                        | Minor       |
+| 7   | Dojah is a Nigerian provider. Whether utility-bill analysis covers Kenya, Uganda and Tanzania is not known.                                                                                                                                                                                | Ask Dojah   |
+
+Tier 3 should not be offered to testers as a real control until finding 1 is
+answered. Limits are per identity, per calendar month (UTC), from
+`NEXT_PUBLIC_KYC_TIER_{0..3}_MONTHLY` in `eipay.env`; tier 3 also accepts
+`unlimited`. There is no hourly or daily limit and no business-account flow in
+their code.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
