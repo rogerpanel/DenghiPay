@@ -486,6 +486,21 @@ export function readSmileIdPersonalInfo(
       : {}),
   };`,
   },
+  {
+    what: "phone codes: Nigerian numbers go through Twilio until KudiSMS is set up",
+    // KudiSMS issues its OTP app name and template codes only after the four
+    // Nigerian networks approve a corporate sender ID (14 Dec), which takes
+    // days and may not be granted to a company registered outside Nigeria.
+    // Until all three KudiSMS values are present, +234 numbers take the same
+    // Twilio Verify route as every other country. The provider is stored with
+    // the pending code, so checking the code follows the route that sent it.
+    file: "app/lib/phone-validation.ts",
+    original: `    const isNigerian = country === "NG";`,
+    replacement: `    const kudiSmsReady = ["KUDISMS_API_KEY", "KUDISMS_APP_NAME_CODE", "KUDISMS_TEMPLATE_CODE"].every(
+      (key) => (process.env[key] ?? "").trim() !== "",
+    );
+    const isNigerian = country === "NG" && kudiSmsReady;`,
+  },
 ];
 
 let applied = 0;

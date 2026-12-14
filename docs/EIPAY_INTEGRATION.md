@@ -345,6 +345,22 @@ the lawful basis per country, and whether "Expat Groupe" must appear as a
 trading name (§1.2). The mailbox must exist and be read: a request under
 Nigeria's NDPA or Kenya's DPA has a deadline.
 
+### 1.6 Phone codes (KYC tier 1): KudiSMS and Twilio
+
+Their code sends the code to Nigerian (+234) numbers through KudiSMS and to
+every other country through Twilio Verify. KudiSMS (14 Dec) issues its OTP app
+name code and template code only after a **corporate** sender ID is submitted,
+which needs a signed letter to each of MTN, Glo, Airtel and 9mobile and a
+Nigerian CAC certificate; COGEL SARL is registered in DR Congo, so approval is
+slow and not certain. A promotional or international sender ID does not unlock
+OTP.
+
+Our build therefore sends Nigerian numbers through Twilio Verify until
+`KUDISMS_API_KEY`, `KUDISMS_APP_NAME_CODE` and `KUDISMS_TEMPLATE_CODE` are all
+set (`infra/eipay-patches/apply.mjs`, tested by `phone.test.ts`). Once they
+are, +234 numbers move to KudiSMS with no further change. Twilio must allow
+SMS to Nigeria (Console → Messaging → Settings → Geo permissions).
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
