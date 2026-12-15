@@ -7,6 +7,7 @@
 #
 #   infra/scripts/eipay-business.sh approve ID "Your Name" ["note"]
 #       records the approval and raises the account from tier 3 to tier 4
+#       (ID may be just its first 8 characters)
 #
 #   infra/scripts/eipay-business.sh reject ID "Your Name" "reason"
 #       records the refusal; the applicant is shown the reason
@@ -16,7 +17,7 @@
 set -euo pipefail
 
 CONTAINER="${EIPAY_CONTAINER:-morapay-eipay-1}"
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 cmd="${1:-}"
 case "$cmd" in
@@ -45,8 +46,22 @@ docker exec -i \
   "$CONTAINER" node -e '
 const base = "http://127.0.0.1:" + (process.env.PORT || 3000) + "/api/internal/kyc/business";
 const headers = { "x-internal-auth": process.env.INTERNAL_API_KEY || "", "content-type": "application/json" };
-const { BV_CMD: cmd, BV_STATUS: status, BV_ID: id, BV_REVIEWER: reviewer, BV_NOTE: note } = process.env;
+const { BV_CMD: cmd, BV_STATUS: status, BV_REVIEWER: reviewer, BV_NOTE: note } = process.env;
+let id = (process.env.BV_ID || "").toLowerCase();
 (async () => {
+  // The start of an id is enough when it singles out one pending application.
+  if (cmd !== "list" && id.length < 36) {
+    if (!/^[0-9a-f-]{8,}$/.test(id)) { console.error("✗ give the id, or at least its first 8 characters"); process.exit(1); }
+    const pending = await (await fetch(base + "?status=pending", { headers })).json().catch(() => ({}));
+    if (!pending.success) { console.error("✗ " + (pending.error || "could not read the pending applications")); process.exit(1); }
+    const hits = pending.data.filter((a) => a.id.startsWith(id));
+    if (hits.length !== 1) {
+      console.error(hits.length ? "✗ " + hits.length + " pending applications start with " + id + "; give more of the id" : "✗ no pending application starts with " + id);
+      process.exit(1);
+    }
+    id = hits[0].id;
+    console.log("application   " + id + " — " + hits[0].legalName);
+  }
   const res = cmd === "list"
     ? await fetch(base + "?status=" + status, { headers })
     : await fetch(base, { method: "POST", headers, body: JSON.stringify({ id, decision: cmd, reviewer, note }) });
