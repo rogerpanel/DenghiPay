@@ -435,6 +435,12 @@ The same 100-unit question is asked again when the user presses Confirm
 right amount (₦3,000 → TSh 5,394) and still failed. Patched the same way;
 type-checked and linted only, as that page has no test.
 
+The fault behind "Failed to validate payload", read from the server log on
+15 Dec: **Paycrest accepts naira only from a sender whose `idDocument` is a BVN
+or an NIN (11 digits).** A Nigerian verified by passport reaches tier 2 but
+cannot send naira. Until Smile ID enables BVN and NIN for the partner account,
+no naira transfer can be tested. The screen now says so in plain words.
+
 The sandbox also explains two refusals met at Confirm:
 
 - **422 from eiPay's own order route.** Smile ID's sandbox answers every job
