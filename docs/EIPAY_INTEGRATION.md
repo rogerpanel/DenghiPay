@@ -407,6 +407,27 @@ answered. Limits are per identity, per calendar month (UTC), from
 `unlimited`. There is no hourly or daily limit and no business-account flow in
 their code.
 
+### 1.8 Cross-border transfer quoted about 800 times too much (15 Dec)
+
+A tier-2 tester entered ₦3,000 to a Tigo Pesa number. The review screen showed
+"Recipient receives TSh4,520,250" at "1 NGN ~ 1,506.75 TZS"; the true figure
+is about TSh 5,500. Paycrest answered "no provider available for USDC to TZS
+conversion with amount 100 on base", so nothing was sent.
+
+Cause, in `app/pages/TransactionForm.tsx`: the cross-border rate is leg 2 ÷
+leg 1 (`useUnifiedRate`). When either leg has no provider that rate is 0, and
+the form then used the ordinary quote in its place, which is naira per USDC,
+so naira were multiplied by a naira-per-dollar figure and labelled shillings.
+Our build removes the fallback for cross-border transfers: with no rate
+nothing is computed and Send stays off. Type-checked and linted; not exercised
+in a browser.
+
+Still open, theirs: the rate for both legs is always asked for **100 USDC**
+whatever the amount typed (`useUnifiedRate.ts`), while
+`infra/scripts/eipay-routes.sh` asks for 5. A route that exists for small
+amounts but not for 100 would show as "no provider". To be confirmed with the
+routes script before changing it.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the

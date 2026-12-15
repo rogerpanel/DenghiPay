@@ -622,6 +622,27 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
       { status: 500 },
     );`,
   },
+  {
+    what: "cross-border transfer: never price fiat-to-fiat with a stablecoin rate",
+    // 15 Dec: ₦3,000 → Tanzania showed "recipient receives TSh4,520,250" at
+    // "1 NGN ~ 1,506.75 TZS" (the true figure is about TSh 5,500). Paycrest
+    // had no provider for the second leg, so the cross-border rate was 0, and
+    // the form fell back to the ordinary quote, which is naira per USDC, and
+    // multiplied the naira by it. With no cross-border rate the form now has
+    // no rate: nothing is computed and the Send button stays off.
+    file: "app/pages/TransactionForm.tsx",
+    original: `  const effectiveRate = unifiedRateValue > 0 ? unifiedRateValue : rate;`,
+    replacement: `  const remitRateMissing = currentFlow.flow === "remit" && !(unifiedRateValue > 0);
+  const effectiveRate = unifiedRateValue > 0 ? unifiedRateValue : remitRateMissing ? 0 : rate;
+
+  // An amount computed from an earlier rate must not stay on screen once the
+  // cross-border rate is gone.
+  useEffect(() => {
+    if (remitRateMissing && !isFetchingUnifiedRate && Number(amountReceived) > 0) {
+      setValue("amountReceived", 0, { shouldDirty: true });
+    }
+  }, [remitRateMissing, isFetchingUnifiedRate, amountReceived, setValue]);`,
+  },
 ];
 
 let applied = 0;
