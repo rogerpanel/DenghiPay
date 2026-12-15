@@ -8,22 +8,22 @@
 // replacement is already there (they made the change upstream) it is skipped;
 // if neither is there the build stops, because the code around it changed and
 // someone has to look. Nothing is matched loosely.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const changes = [
   {
-    what: "first-transfer gas limit 120,000 → 500,000 (Polygon tx 0xdcc6a165…a521bffe, 24 Nov)",
+    what: 'first-transfer gas limit 120,000 → 500,000 (Polygon tx 0xdcc6a165…a521bffe, 24 Nov)',
     // docs/EIPAY_INTEGRATION.md §1.2: the combined EIP-7702 delegation and
     // execute transaction ran out of gas inside the batch. The execute-only
     // path already uses 500,000; only gas used is paid.
-    file: "app/lib/bundler/executeSponsored.ts",
-    original: "const RE_DELEGATE_GAS = BigInt(120000);",
-    replacement: "const RE_DELEGATE_GAS = BigInt(500000);",
+    file: 'app/lib/bundler/executeSponsored.ts',
+    original: 'const RE_DELEGATE_GAS = BigInt(120000);',
+    replacement: 'const RE_DELEGATE_GAS = BigInt(500000);',
   },
   {
-    what: "receipt header: Expat Groupe instead of the eipay logo",
+    what: 'receipt header: Expat Groupe instead of the eipay logo',
     // Brand decided 24 Nov, pending the official logo.
-    file: "app/components/PDFReceipt.tsx",
+    file: 'app/components/PDFReceipt.tsx',
     original: `          {/* eslint-disable-next-line jsx-a11y/alt-text */}
           <Image src="/icons/eipay/eipay-icon-amber.png" style={styles.logo} />`,
     replacement: `          <Text style={{ fontSize: 18, fontWeight: 700, color: "#121217" }}>
@@ -31,9 +31,9 @@ const changes = [
           </Text>`,
   },
   {
-    what: "receipt: drop the eipay.app QR code and its invitation",
+    what: 'receipt: drop the eipay.app QR code and its invitation',
     // The QR image and text sent customers to the developers' own site.
-    file: "app/components/PDFReceipt.tsx",
+    file: 'app/components/PDFReceipt.tsx',
     original: `          <View style={styles.qrSection}>
             {/* eslint-disable-next-line jsx-a11y/alt-text */}
             <Image src="/images/eipay-qr-code.png" style={styles.qrCode} />
@@ -45,11 +45,11 @@ const changes = [
             </View>
           </View>
 `,
-    replacement: "",
+    replacement: '',
   },
   {
-    what: "receipt footer: Expat Groupe instead of eipay.app",
-    file: "app/components/PDFReceipt.tsx",
+    what: 'receipt footer: Expat Groupe instead of eipay.app',
+    file: 'app/components/PDFReceipt.tsx',
     original: `          <Text style={styles.footerText}>eipay.app</Text>`,
     replacement: `          <Text style={styles.footerText}>Expat Groupe</Text>`,
   },
@@ -67,7 +67,7 @@ const changes = [
     // those "doc_verification". Now: BVN/NIN → Biometric KYC (1) with the number
     // entered, every document → Document Verification (6). The number-format
     // check in smileIdIdValidation.ts keeps its own copy of the old rule.
-    file: "app/lib/smileID.ts",
+    file: 'app/lib/smileID.ts',
     original: `import {
   getJobTypeForIdType,
   validateSmileIdIdInfo,
@@ -149,8 +149,12 @@ export function readSmileIdPersonalInfo(
 ): { full_name?: string; id_number?: string; dob?: string } {
   const r = result ?? {};
   const dob = smileIdText(r.DOB);
+  // Smile ID's sandbox answers with a test person ("JOE LEO DOE", 15 Dec).
+  // Saved as the user's name, it made eipay refuse their own bank account
+  // as "not in your name". In sandbox the name the user gave is kept.
+  const sandbox = resolveSmileIdServerConfig().sidServerMode === "0";
   return {
-    full_name: smileIdText(r.FullName),
+    full_name: sandbox ? undefined : smileIdText(r.FullName),
     id_number: smileIdText(r.IDNumber),
     dob: dob && /^\\d{4}-\\d{2}-\\d{2}$/.test(dob) ? dob : undefined,
   };
@@ -158,9 +162,9 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID: send BVN/NIN as an entered number, digits only, a NIN as NIN_V2",
+    what: 'Smile ID: send BVN/NIN as an entered number, digits only, a NIN as NIN_V2',
     // "entered" is what makes Biometric KYC look the number up at the authority.
-    file: "app/lib/smileID.ts",
+    file: 'app/lib/smileID.ts',
     original: `    const smileIdResult = await connection.submit_job(
       smileIdPartnerParams,
       images,
@@ -183,8 +187,8 @@ export function readSmileIdPersonalInfo(
     );`,
   },
   {
-    what: "Smile ID route: import the shared verdict and personal-details readers",
-    file: "app/api/kyc/smile-id/route.ts",
+    what: 'Smile ID route: import the shared verdict and personal-details readers',
+    file: 'app/api/kyc/smile-id/route.ts',
     original: `import {
   submitSmileIDJob,
   SmileIdValidationError,
@@ -209,7 +213,7 @@ export function readSmileIdPersonalInfo(
     // The modal already knows "pending" and polls /api/kyc/status. Only the
     // document's country and type are noted for the callback, never a number:
     // an unverified number would join this wallet to its real owner's limits.
-    file: "app/api/kyc/smile-id/route.ts",
+    file: 'app/api/kyc/smile-id/route.ts',
     original: `    let smileIdResult: SmileIdResultType = { job_complete: false };
 `,
     replacement: `    let smileIdResult: SmileIdResultType = { job_complete: false };
@@ -251,10 +255,10 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID route: read the verdict and details from where Smile ID puts them",
+    what: 'Smile ID route: read the verdict and details from where Smile ID puts them',
     // The job status carries ResultText, Actions, FullName, IDNumber and DOB
     // under \`result\`; their code looked for them one level up.
-    file: "app/api/kyc/smile-id/route.ts",
+    file: 'app/api/kyc/smile-id/route.ts',
     original: `      smileIdResult = { job_complete: false, ...result.smileIdResult };
 `,
     replacement: `      const smileNested = result.smileIdResult?.result;
@@ -266,8 +270,8 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID route: waiting for the result timed out → pending",
-    file: "app/api/kyc/smile-id/route.ts",
+    what: 'Smile ID route: waiting for the result timed out → pending',
+    file: 'app/api/kyc/smile-id/route.ts',
     original: `      // Misconfiguration and Smile ID transport failures both land here, and
       // both look identical to the user ("verification failed").
       report.failed({`,
@@ -285,7 +289,7 @@ export function readSmileIdPersonalInfo(
   },
   {
     what: "Smile ID route: one rule for pass or fail, the same as the callback's",
-    file: "app/api/kyc/smile-id/route.ts",
+    file: 'app/api/kyc/smile-id/route.ts',
     original: `    const actions = smileIdResult?.Actions;
     const isEnhancedKyc = actions?.Verify_ID_Number !== undefined;
     const isBiometricKyc = !isEnhancedKyc;
@@ -313,10 +317,10 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID route: save the name, ID number and date of birth Smile ID returned",
+    what: 'Smile ID route: save the name, ID number and date of birth Smile ID returned',
     // Without them the cross-border remit has no sender name or ID document
     // to give Paycrest, which refuses the order.
-    file: "app/api/kyc/smile-id/route.ts",
+    file: 'app/api/kyc/smile-id/route.ts',
     original: `    const smileIdInfo = smileIdResult?.id_info || {};
 `,
     replacement: `    const smileIdInfo: Record<string, string | undefined> =
@@ -324,8 +328,8 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID callback: import the shared verdict and personal-details readers",
-    file: "app/api/kyc/smile-id/callback/route.ts",
+    what: 'Smile ID callback: import the shared verdict and personal-details readers',
+    file: 'app/api/kyc/smile-id/callback/route.ts',
     original: `import { getSmileIdJobStatus } from "@/app/lib/smileID";`,
     replacement: `import {
   getSmileIdJobStatus,
@@ -334,10 +338,10 @@ export function readSmileIdPersonalInfo(
 } from "@/app/lib/smileID";`,
   },
   {
-    what: "Smile ID callback: a confirmed ID number no longer overrides a failed job",
+    what: 'Smile ID callback: a confirmed ID number no longer overrides a failed job',
     // Their rule promoted the user whenever the number was "Verified", even if
     // the job itself failed (for instance on the face comparison).
-    file: "app/api/kyc/smile-id/callback/route.ts",
+    file: 'app/api/kyc/smile-id/callback/route.ts',
     original: `    const statusIsEnhancedKyc = statusActions.Verify_ID_Number !== undefined;
     // SmileID returns booleans or "true"/"false" strings depending on surface
     const flag = (v: unknown) => v === true || v === "true";
@@ -355,18 +359,18 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID callback: read the personal details from where Smile ID puts them",
-    file: "app/api/kyc/smile-id/callback/route.ts",
+    what: 'Smile ID callback: read the personal details from where Smile ID puts them',
+    file: 'app/api/kyc/smile-id/callback/route.ts',
     original: `    signedIdInfo = statusResult.id_info ?? statusResult.ID_Info ?? {};
 `,
     replacement: `    signedIdInfo = readSmileIdPersonalInfo(statusResult);
 `,
   },
   {
-    what: "Smile ID callback: check the newly confirmed ID number against other accounts",
+    what: 'Smile ID callback: check the newly confirmed ID number against other accounts',
     // The number is written only next to the country and type the submission
     // noted; two of the three would match every holder of that document type.
-    file: "app/api/kyc/smile-id/callback/route.ts",
+    file: 'app/api/kyc/smile-id/callback/route.ts',
     original: `  if (
     newTier >= 2 &&
     existing.id_number &&
@@ -399,8 +403,8 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "Smile ID callback: save the confirmed ID number and give the tries back",
-    file: "app/api/kyc/smile-id/callback/route.ts",
+    what: 'Smile ID callback: save the confirmed ID number and give the tries back',
+    file: 'app/api/kyc/smile-id/callback/route.ts',
     original: `      ...(smileIdInfo.dob ? { date_of_birth: smileIdInfo.dob } : {}),
 `,
     replacement: `      ...(smileIdInfo.dob ? { date_of_birth: smileIdInfo.dob } : {}),
@@ -409,10 +413,10 @@ export function readSmileIdPersonalInfo(
 `,
   },
   {
-    what: "privacy policy (English): contact@eipay.money instead of contact@eipay.com",
+    what: 'privacy policy (English): contact@eipay.money instead of contact@eipay.com',
     // eipay.com is not the Company's domain; a customer's request sent there
     // reaches someone else (docs/EIPAY_INTEGRATION.md §1.5).
-    file: "app/components/PrivacyPolicy.tsx",
+    file: 'app/components/PrivacyPolicy.tsx',
     original: `        <Link href="mailto:contact@eipay.com" className="font-bold text-blue-500">
           contact@eipay.com
         </Link>`,
@@ -421,10 +425,10 @@ export function readSmileIdPersonalInfo(
         </Link>`,
   },
   {
-    what: "privacy policy (French): contact@eipay.money instead of contact@eipay.com",
+    what: 'privacy policy (French): contact@eipay.money instead of contact@eipay.com',
     // eipay.com is not the Company's domain; a customer's request sent there
     // reaches someone else (docs/EIPAY_INTEGRATION.md §1.5).
-    file: "app/components/PrivacyPolicyFr.tsx",
+    file: 'app/components/PrivacyPolicyFr.tsx',
     original: `        <Link href="mailto:contact@eipay.com" className="font-bold text-blue-500">
           contact@eipay.com
         </Link>`,
@@ -433,13 +437,13 @@ export function readSmileIdPersonalInfo(
         </Link>`,
   },
   {
-    what: "Smile ID: offer for Nigeria only the documents Smile ID verifies there",
+    what: 'Smile ID: offer for Nigeria only the documents Smile ID verifies there',
     // Smile ID support, 8 Dec: for Nigeria, Document Verification covers
     // "passports, voter's cards and driver's licences alone". The four types
     // removed here would be refused by Smile ID and cost the user a try. (Its
     // public coverage page, dated June 2026, still lists them; the answer for
     // this account is the one followed.)
-    file: "app/api/kyc/smile-id/id_types.json",
+    file: 'app/api/kyc/smile-id/id_types.json',
     original: `            { "type": "BVN", "verification_method": "biometric_kyc" },
             { "type": "DRIVERS_LICENSE", "verification_method": "doc_verification" },
             { "type": "IDENTITY_CARD", "verification_method": "doc_verification" },
@@ -458,7 +462,7 @@ export function readSmileIdPersonalInfo(
           ]`,
   },
   {
-    what: "Smile ID: the sandbox outcome is chosen on the server, never by the browser",
+    what: 'Smile ID: the sandbox outcome is chosen on the server, never by the browser',
     // Smile ID's legacy sandbox returns approval, rejection or provisional
     // approval according to partner_params.sandbox_result ("0", "1", "2";
     // support, 8 Dec). Their code passes the browser's partner_params through
@@ -466,7 +470,7 @@ export function readSmileIdPersonalInfo(
     // adding the key. It is dropped from what the browser sent and taken from
     // SMILE_ID_SANDBOX_RESULT instead, and only while the server is in
     // sandbox mode; Smile ID ignores it in production in any case.
-    file: "app/lib/smileID.ts",
+    file: 'app/lib/smileID.ts',
     original: `  const smileIdPartnerParams = {
     ...partner_params,
     user_id,
@@ -487,14 +491,14 @@ export function readSmileIdPersonalInfo(
   };`,
   },
   {
-    what: "phone codes: Nigerian numbers go through Twilio until KudiSMS is set up",
+    what: 'phone codes: Nigerian numbers go through Twilio until KudiSMS is set up',
     // KudiSMS issues its OTP app name and template codes only after the four
     // Nigerian networks approve a corporate sender ID (14 Dec), which takes
     // days and may not be granted to a company registered outside Nigeria.
     // Until all three KudiSMS values are present, +234 numbers take the same
     // Twilio Verify route as every other country. The provider is stored with
     // the pending code, so checking the code follows the route that sent it.
-    file: "app/lib/phone-validation.ts",
+    file: 'app/lib/phone-validation.ts',
     original: `    const isNigerian = country === "NG";`,
     replacement: `    const kudiSmsReady = ["KUDISMS_API_KEY", "KUDISMS_APP_NAME_CODE", "KUDISMS_TEMPLATE_CODE"].every(
       (key) => (process.env[key] ?? "").trim() !== "",
@@ -506,7 +510,7 @@ export function readSmileIdPersonalInfo(
     // 14 Dec: a tester's screen showed Twilio's refusal word for word, with the
     // account id and a link into the operator's Twilio console. The detail
     // stays in the kyc log line just above; the user gets a plain sentence.
-    file: "app/api/phone/send-otp/route.ts",
+    file: 'app/api/phone/send-otp/route.ts',
     original: `        {
           success: false,
           error: result.error || result.message,
@@ -520,7 +524,7 @@ export function readSmileIdPersonalInfo(
   },
   {
     what: "phone codes: a failed code check shows a plain sentence, not the SMS service's error",
-    file: "app/api/phone/verify-otp/route.ts",
+    file: 'app/api/phone/verify-otp/route.ts',
     original: `            error:
               checkResult.error ||
               "Invalid or expired code. Please try again or request a new code.",`,
@@ -531,7 +535,7 @@ export function readSmileIdPersonalInfo(
     // docs/EIPAY_INTEGRATION.md §1.7, finding 3. Tier 2's route already does
     // this for Smile ID outages; tier 3 charged a try for our own storage
     // faults and for Dojah being unreachable.
-    file: "app/api/kyc/tier3-verify/route.ts",
+    file: 'app/api/kyc/tier3-verify/route.ts',
     original: `const SIGNED_URL_EXPIRY_SEC = 3600;`,
     replacement: `const SIGNED_URL_EXPIRY_SEC = 3600;
 
@@ -556,10 +560,10 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
 }`,
   },
   {
-    what: "tier 3: a storage fault shows a plain sentence and does not cost a try",
+    what: 'tier 3: a storage fault shows a plain sentence and does not cost a try',
     // Finding 2: the user was shown Supabase's message and instructions to
     // create a bucket. The detail is in the kyc log line that follows.
-    file: "app/api/kyc/tier3-verify/route.ts",
+    file: 'app/api/kyc/tier3-verify/route.ts',
     original: `      const errorText = bucketMissing
         ? \`\${msg} Create the "\${KYC_BUCKET}" bucket in Supabase (Dashboard → Storage, or migration), or set KYC_DOCUMENTS_BUCKET to an existing private bucket.\`
         : msg ||
@@ -568,8 +572,8 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
       await giveTryBack(walletAddress, newAttemptCount);`,
   },
   {
-    what: "tier 3: Dojah being unreachable shows a plain sentence, removes the upload and does not cost a try",
-    file: "app/api/kyc/tier3-verify/route.ts",
+    what: 'tier 3: Dojah being unreachable shows a plain sentence, removes the upload and does not cost a try',
+    file: 'app/api/kyc/tier3-verify/route.ts',
     original: `    const dojahResult = await verifyUtilityBill(signedUrl, addressData);`,
     replacement: `    let dojahResult: Awaited<ReturnType<typeof verifyUtilityBill>>;
     try {
@@ -598,8 +602,8 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
     }`,
   },
   {
-    what: "tier 3: an unexpected fault shows a plain sentence, not the underlying error",
-    file: "app/api/kyc/tier3-verify/route.ts",
+    what: 'tier 3: an unexpected fault shows a plain sentence, not the underlying error',
+    file: 'app/api/kyc/tier3-verify/route.ts',
     original: `    // Dojah often returns JSON in the thrown message; avoid double-encoding for clients.
     let message = raw;
     if (raw.trim().startsWith("{")) {
@@ -623,14 +627,14 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
     );`,
   },
   {
-    what: "cross-border transfer: never price fiat-to-fiat with a stablecoin rate",
+    what: 'cross-border transfer: never price fiat-to-fiat with a stablecoin rate',
     // 15 Dec: ₦3,000 → Tanzania showed "recipient receives TSh4,520,250" at
     // "1 NGN ~ 1,506.75 TZS" (the true figure is about TSh 5,500). Paycrest
     // had no provider for the second leg, so the cross-border rate was 0, and
     // the form fell back to the ordinary quote, which is naira per USDC, and
     // multiplied the naira by it. With no cross-border rate the form now has
     // no rate: nothing is computed and the Send button stays off.
-    file: "app/pages/TransactionForm.tsx",
+    file: 'app/pages/TransactionForm.tsx',
     original: `  const effectiveRate = unifiedRateValue > 0 ? unifiedRateValue : rate;`,
     replacement: `  const remitRateMissing = currentFlow.flow === "remit" && !(unifiedRateValue > 0);
   const effectiveRate = unifiedRateValue > 0 ? unifiedRateValue : remitRateMissing ? 0 : rate;
@@ -644,7 +648,7 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
   }, [remitRateMissing, isFetchingUnifiedRate, amountReceived, setValue]);`,
   },
   {
-    what: "cross-border transfer: ask Paycrest about the amount being sent, not always 100 USDC",
+    what: 'cross-border transfer: ask Paycrest about the amount being sent, not always 100 USDC',
     // 15 Dec: "no provider available for USDC to TZS conversion with amount
     // 100 on base" for a ₦3,000 (about 2 USDC) transfer, while
     // infra/scripts/eipay-routes.sh showed base selling USDC for TZS at 5
@@ -652,7 +656,7 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
     // route that takes small payouts only looked closed. It now learns the
     // price of a dollar from a 5-unit quote (100 if that one is refused), works
     // out how many USDC the typed amount is, and prices both legs at that.
-    file: "app/hooks/useUnifiedRate.ts",
+    file: 'app/hooks/useUnifiedRate.ts',
     original: `          const [leg1Res, leg2Res] = await Promise.all([
             fetchRate({
               token: "USDC",
@@ -707,12 +711,12 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
           }`,
   },
   {
-    what: "cross-border transfer: Confirm also asks Paycrest about the amount being sent",
+    what: 'cross-border transfer: Confirm also asks Paycrest about the amount being sent',
     // 15 Dec, after the form was fixed: the review screen showed the right
     // amount (₦3,000 → TSh 5,394) and Confirm failed with the same "no
     // provider … with amount 100 on base". Confirm fetches both rates again,
     // again at 100 USDC. Same remedy as in useUnifiedRate.
-    file: "app/pages/TransactionPreview.tsx",
+    file: 'app/pages/TransactionPreview.tsx',
     original: `          const [sellRateRes, buyRateRes] = await Promise.all([
             fetchRate({
               token: "USDC",
@@ -765,8 +769,9 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
     // 15 Dec: Confirm answered "Request failed with status code 422". eipay's
     // order route explains its refusals in an "error" field ("The refund
     // account name doesn't match your verified identity…"), but this screen
-    // read only "message", which is where Paycrest puts its own.
-    file: "app/pages/TransactionPreview.tsx",
+    // read only "message", which is where Paycrest puts its own. Paycrest's
+    // field-by-field reasons are appended too.
+    file: 'app/pages/TransactionPreview.tsx',
     original: `          const data = e.response?.data as { message?: string } | undefined;
           msg = data?.message || e.message;
         } else {
@@ -782,11 +787,24 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
     }
 
     if (isGuest) {`,
-    replacement: `          const data = e.response?.data as { message?: unknown; error?: unknown } | undefined;
+    replacement: `          const data = e.response?.data as
+            | { message?: unknown; error?: unknown; data?: unknown }
+            | undefined;
+          // Paycrest's "Failed to validate payload" names the field at fault
+          // in data: [{ field, message }]. Without it the user cannot act.
+          const fieldFaults = Array.isArray(data?.data)
+            ? data.data
+                .map((d) => {
+                  const f = (d ?? {}) as { field?: unknown; message?: unknown };
+                  return [f.field, f.message].filter((x) => typeof x === "string").join(": ");
+                })
+                .filter(Boolean)
+                .join("; ")
+            : "";
           msg =
-            (typeof data?.message === "string" && data.message) ||
-            (typeof data?.error === "string" && data.error) ||
-            e.message;
+            ((typeof data?.message === "string" && data.message) ||
+              (typeof data?.error === "string" && data.error) ||
+              e.message) + (fieldFaults ? " (" + fieldFaults + ")" : "");
         } else {
           const error = e as BaseError;
           msg = error.shortMessage || error.message;
@@ -806,8 +824,8 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
 let applied = 0;
 let already = 0;
 for (const c of changes) {
-  const text = readFileSync(c.file, "utf8");
-  const has = (s) => s !== "" && text.includes(s);
+  const text = readFileSync(c.file, 'utf8');
+  const has = (s) => s !== '' && text.includes(s);
   // The replacement is looked for first: several of them contain the block
   // they replace, and would otherwise be applied a second time.
   if (has(c.replacement)) {
@@ -815,19 +833,26 @@ for (const c of changes) {
     already++;
   } else if (has(c.original)) {
     if (text.split(c.original).length !== 2) {
-      console.error(`eipay patch: ${c.file} has the original block more than once — review it — ${c.what}`);
+      console.error(
+        `eipay patch: ${c.file} has the original block more than once — review it — ${c.what}`,
+      );
       process.exit(1);
     }
-    writeFileSync(c.file, text.replace(c.original, () => c.replacement));
+    writeFileSync(
+      c.file,
+      text.replace(c.original, () => c.replacement),
+    );
     console.log(`eipay patch: applied — ${c.what}`);
     applied++;
-  } else if (c.replacement === "") {
+  } else if (c.replacement === '') {
     // A removal whose block is gone: done upstream, or the code moved. The
     // first is fine; the second is caught by the review of their changes.
     console.log(`eipay patch: block already absent — ${c.what}`);
     already++;
   } else {
-    console.error(`eipay patch: ${c.file} no longer has the block this change expects — review it — ${c.what}`);
+    console.error(
+      `eipay patch: ${c.file} no longer has the block this change expects — review it — ${c.what}`,
+    );
     process.exit(1);
   }
 }

@@ -435,6 +435,18 @@ The same 100-unit question is asked again when the user presses Confirm
 right amount (₦3,000 → TSh 5,394) and still failed. Patched the same way;
 type-checked and linted only, as that page has no test.
 
+The sandbox also explains two refusals met at Confirm:
+
+- **422 from eiPay's own order route.** Smile ID's sandbox answers every job
+  with a test persona ("JOE LEO DOE"), and the code saved that name over the
+  user's own. The order route then refused the refund account, whose bank name
+  did not match. In sandbox mode (`SMILE_IDENTITY_SERVER=0`) the patch no
+  longer overwrites the name; production still saves the name the authority
+  returns.
+- **"Failed to validate payload" from Paycrest.** The screen showed only that
+  sentence. It now appends the fields Paycrest names (`data: [{ field,
+message }]`), so the fault can be read off the screen.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the

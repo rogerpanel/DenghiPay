@@ -117,7 +117,8 @@ beforeEach(() => {
   process.env.SMILE_IDENTITY_PARTNER_ID = '0000';
   process.env.SMILE_IDENTITY_API_KEY = 'test-key';
   process.env.SMILE_ID_CALLBACK_URL = 'https://eipay.test/callback';
-  process.env.SMILE_IDENTITY_SERVER = '0';
+  // Production mode: what Smile ID returns is the person's own details.
+  process.env.SMILE_IDENTITY_SERVER = '1';
   delete process.env.SMILE_ID_SANDBOX_RESULT;
   submitJob.mockReset();
   getJobStatus.mockReset();
@@ -235,6 +236,24 @@ describe('submitting an ID', () => {
       id_type: 'PASSPORT',
       date_of_birth: null,
     });
+  });
+
+  it("keeps the user's own name in the sandbox, where Smile ID returns a test persona", async () => {
+    process.env.SMILE_IDENTITY_SERVER = '0';
+    submitJob.mockResolvedValue(
+      finished({
+        ResultText: 'Document Verified',
+        Actions: { Verify_Document: 'Passed' },
+        FullName: 'JOE LEO DOE',
+        IDNumber: 'A00000000',
+      }),
+    );
+
+    const res = await submit(submitRequest({ country: 'NG', id_type: 'PASSPORT' }));
+
+    expect(res.status).toBe(200);
+    expect(tierUpdate()).toMatchObject({ tier: 2, id_type: 'PASSPORT' });
+    expect(tierUpdate().full_name).toBeUndefined();
   });
 
   it('refuses a failed job', async () => {
