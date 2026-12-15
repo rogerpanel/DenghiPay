@@ -58,6 +58,37 @@ export async function GET(request: NextRequest) {
   if (error) return fail(500, `Could not read applications (${error.code ?? 'unknown'}).`);
 
   const rows = (data ?? []) as BusinessApplicationRow[];
+
+  // Who verified each account by ID and live selfie (tier 2), so the reviewer
+  // can see whether the director named is that person.
+  const wallets = [...new Set(rows.map((r) => r.wallet_address))];
+  const holders = new Map<
+    string,
+    {
+      full_name: string | null;
+      id_type: string | null;
+      id_country: string | null;
+      tier: number | null;
+    }
+  >();
+  if (wallets.length) {
+    const { data: profiles } = await supabaseAdmin
+      .from('user_kyc_profiles')
+      .select('wallet_address, full_name, id_type, id_country, tier')
+      .in('wallet_address', wallets);
+    for (const p of profiles ?? []) holders.set(p.wallet_address, p);
+  }
+  const sameName = (a: string | null | undefined, b: string) => {
+    const words = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^\p{L}\s]/gu, ' ')
+        .split(/\s+/)
+        .filter(Boolean)
+        .sort()
+        .join(' ');
+    return !!a && words(a) === words(b);
+  };
   const applications = await Promise.all(
     rows.map(async (row) => {
       const { data: signed } = await supabaseAdmin.storage
@@ -70,6 +101,16 @@ export async function GET(request: NextRequest) {
         registrationNumber: row.registration_number,
         country: row.country,
         directorName: row.director_name,
+        accountHolder: {
+          verifiedName: holders.get(row.wallet_address)?.full_name ?? null,
+          idType: holders.get(row.wallet_address)?.id_type ?? null,
+          idCountry: holders.get(row.wallet_address)?.id_country ?? null,
+          tier: holders.get(row.wallet_address)?.tier ?? null,
+          directorIsAccountHolder: sameName(
+            holders.get(row.wallet_address)?.full_name,
+            row.director_name,
+          ),
+        },
         status: row.status,
         submittedAt: row.submitted_at,
         reviewedAt: row.reviewed_at,

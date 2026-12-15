@@ -44,6 +44,7 @@ jest.mock('@/app/lib/supabase', () => {
       order: () => b,
       limit: () => b,
       eq: (k: string, v: unknown) => (filters.push([k, v]), b),
+      in: () => b,
       update: (p: Row) => ((mode = 'update'), (payload = p), b),
       insert: (p: Row) => ((mode = 'insert'), (payload = p), b),
       maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
@@ -107,7 +108,15 @@ const tierOf = () => tables.user_kyc_profiles[0].tier;
 beforeEach(() => {
   process.env.INTERNAL_API_KEY = KEY;
   tables = {
-    user_kyc_profiles: [{ wallet_address: WALLET, tier: 3 }],
+    user_kyc_profiles: [
+      {
+        wallet_address: WALLET,
+        tier: 3,
+        full_name: 'OBI Ada',
+        id_type: 'PASSPORT',
+        id_country: 'NG',
+      },
+    ],
     business_verifications: [],
   };
   uploaded = [];
@@ -200,6 +209,11 @@ describe('staff review', () => {
     expect(data).toHaveLength(1);
     expect(data[0]).toMatchObject({ id: APP_ID, registrationNumber: 'RC123456' });
     expect(data[0].documentUrl).toBe('https://storage.test/signed');
+    expect(data[0].accountHolder).toMatchObject({
+      verifiedName: 'OBI Ada',
+      idType: 'PASSPORT',
+      directorIsAccountHolder: true,
+    });
   });
 
   it('approval raises tier 3 to tier 4 and records who approved', async () => {

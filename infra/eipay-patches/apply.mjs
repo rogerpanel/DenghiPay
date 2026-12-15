@@ -32,6 +32,26 @@ if (existsSync(ownFiles)) {
 }
 console.log(`eipay patches: ${added} own files added`);
 
+// Their files replaced whole by ours of the same name: the app icons and
+// favicon, which are images and cannot be patched block by block. The file
+// must still exist in their code, or the build stops.
+const replacements = join(dirname(fileURLToPath(import.meta.url)), 'replace');
+let replaced = 0;
+if (existsSync(replacements)) {
+  for (const entry of readdirSync(replacements, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const from = join(entry.parentPath, entry.name);
+    const to = from.slice(replacements.length + 1);
+    if (!existsSync(to)) {
+      console.error(`eipay patch: ${to} is no longer in their code — review it`);
+      process.exit(1);
+    }
+    cpSync(from, to);
+    replaced++;
+  }
+}
+console.log(`eipay patches: ${replaced} of their files replaced`);
+
 const changes = [
   {
     what: 'first-transfer gas limit 120,000 → 500,000 (Polygon tx 0xdcc6a165…a521bffe, 24 Nov)',
@@ -884,6 +904,79 @@ import BusinessVerificationCard from "./BusinessVerificationCard";`,
 
             {/* Tier Information */}
             {Object.values(KYC_TIERS)`,
+  },
+  // ---------------------------------------------------------------------------
+  // The company's own eiPay logo (15 Dec), in place of the developers' mark.
+  // The images are in files/public/brand and replace/.
+  // ---------------------------------------------------------------------------
+  {
+    what: 'logo: the company logo wherever the site draws its mark or wordmark',
+    file: 'app/components/ImageAssets.tsx',
+    original: `interface CheckIconProps extends ImageProps {
+  isActive?: boolean;
+}
+
+export const EipayLogoIcon = ({`,
+    replacement: `interface CheckIconProps extends ImageProps {
+  isActive?: boolean;
+}
+
+/* eslint-disable @next/next/no-img-element */
+export const EipayLogoIcon = ({ className = "size-8" }: ImageProps) => (
+  <img src="/brand/eipay-mark.png" alt="eiPay" className={\`\${className} object-contain\`} />
+);
+
+export const EipayLogo = ({ className = "h-9 w-auto" }: ImageProps) => (
+  <img src="/brand/eipay-lockup.png" alt="eiPay" className={\`\${className} object-contain\`} />
+);
+
+export const EipayBetaLogo = ({ className = "h-9 w-auto" }: ImageProps) => (
+  <span className={\`inline-flex items-center gap-2 \${className}\`}>
+    <img src="/brand/eipay-lockup.png" alt="eiPay" className="h-full w-auto object-contain" />
+    <span className="rounded-md bg-[#FF6B35]/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#FF6B35]">
+      BETA
+    </span>
+  </span>
+);
+/* eslint-enable @next/next/no-img-element */
+
+export const LegacyEipayLogoIcon = ({`,
+  },
+  {
+    what: "logo: the developers' wordmark component kept under another name",
+    file: 'app/components/ImageAssets.tsx',
+    original: `export const EipayLogo = ({
+  className = "h-9 w-auto",
+  ...props
+}: ImageProps & React.SVGProps<SVGSVGElement>) => {`,
+    replacement: `export const LegacyEipayLogo = ({
+  className = "h-9 w-auto",
+  ...props
+}: ImageProps & React.SVGProps<SVGSVGElement>) => {`,
+  },
+  {
+    what: "logo: the developers' beta wordmark component kept under another name",
+    file: 'app/components/ImageAssets.tsx',
+    original: `export const EipayBetaLogo = ({
+  className = "h-9 w-auto",
+  ...props
+}: ImageProps & React.SVGProps<SVGSVGElement>) => {`,
+    replacement: `export const LegacyEipayBetaLogo = ({
+  className = "h-9 w-auto",
+  ...props
+}: ImageProps & React.SVGProps<SVGSVGElement>) => {`,
+  },
+  {
+    what: 'logo: sign-in window, light theme',
+    file: 'app/lib/privy-config.ts',
+    original: `    logo: "/logos/eipay/eipay-lockup-horizontal-light.svg",`,
+    replacement: `    logo: "/brand/eipay-lockup.png", // light`,
+  },
+  {
+    what: 'logo: sign-in window, dark theme',
+    file: 'app/lib/privy-config.ts',
+    original: `    logo: "/logos/eipay/eipay-lockup-horizontal-dark.svg",`,
+    replacement: `    logo: "/brand/eipay-lockup.png", // dark`,
   },
   {
     // Paycrest refuses some orders with only "Failed to validate payload".

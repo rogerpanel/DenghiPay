@@ -484,7 +484,11 @@ infra/scripts/eipay-business.sh reject ID "Your Name" "reason shown to the appli
 
 `list` prints each application with a link to its certificate that works for
 one hour. Approval raises the account from tier 3 to tier 4 and records who
-approved and when; a decision cannot be made twice. Before approving, check
+approved and when; a decision cannot be made twice. `list` also shows who
+verified the account by ID and live selfie at tier 2, and whether the director
+named is that person. That tier 2 record (kept by Smile ID with the images) is
+the director's identity evidence for an audit; if the director named is someone
+else, ask for proof of authority before approving. Before approving, check
 the certificate against the country's company registry by hand, and that the
 director named is the person whose ID verified the account.
 
@@ -504,6 +508,15 @@ Until Paycrest answers, a tier 4 account's orders still describe the sender as
 the person who verified the account. Project rule G2/D4 (personal remittances
 only at launch) has to be changed by the company before tier 4 is offered to
 anyone outside testing.
+
+### 1.10 Company logo (15 Dec)
+
+The company's eiPay logo replaces the developers' mark in the header and
+footer of every page, the sign-in window, the browser tab icon and the
+installed-app icons. The images are in `infra/eipay-patches/files/public/brand`
+(mark and horizontal lockup on a transparent background, made from the artwork
+the company supplied) and `infra/eipay-patches/replace` (icons). Link previews
+(Open Graph) still point at the developers' own domain and are unchanged.
 
 ## 2. Before eipay goes on the server: the leaked keys
 

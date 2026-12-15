@@ -66,6 +66,9 @@ const { BV_CMD: cmd, BV_STATUS: status, BV_ID: id, BV_REVIEWER: reviewer, BV_NOT
     console.log("company       " + a.legalName + " (" + a.country + ")");
     console.log("registration  " + a.registrationNumber);
     console.log("director      " + a.directorName);
+    const h = a.accountHolder || {};
+    console.log("ID-verified   " + (h.verifiedName || "(no name on record)") + " — " + (h.idType || "?") + " " + (h.idCountry || "") + ", tier " + h.tier);
+    console.log("              " + (h.directorIsAccountHolder ? "✓ the director named is the ID-verified account holder" : "✗ the director named is NOT the ID-verified account holder — ask for proof of authority"));
     console.log("account       " + a.walletAddress);
     console.log("submitted     " + a.submittedAt);
     if (a.reviewedBy) console.log("reviewed      " + a.reviewedAt + " by " + a.reviewedBy + (a.reviewNote ? " — " + a.reviewNote : ""));

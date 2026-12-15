@@ -521,3 +521,16 @@ cat <<EOF
   Logs:    $COMPOSE logs -f api
   Stop:    $COMPOSE down
 EOF
+
+# Every deploy ends with the integration checks, so a mistake shows at once.
+# They ask for the testers' password unless EIPAY_TEST_PASSWORD is set.
+# SKIP_EIPAY_CHECK=1 leaves them out; without a terminal they are left out too.
+if [ "$EIPAY" = "1" ] && [ "${SKIP_EIPAY_CHECK:-0}" != "1" ]; then
+  if [ -t 0 ] || [ -n "${EIPAY_TEST_PASSWORD:-}" ]; then
+    echo
+    echo "→ integration checks"
+    EIPAY_TEST_PASSWORD="${EIPAY_TEST_PASSWORD:-}" infra/scripts/eipay-check.sh
+  else
+    echo "  (integration checks not run: no terminal to ask for the password)"
+  fi
+fi
