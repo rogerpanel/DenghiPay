@@ -706,6 +706,60 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
             [leg1Res, leg2Res] = await quoteBothLegs(usdcToQuote);
           }`,
   },
+  {
+    what: "cross-border transfer: Confirm also asks Paycrest about the amount being sent",
+    // 15 Dec, after the form was fixed: the review screen showed the right
+    // amount (₦3,000 → TSh 5,394) and Confirm failed with the same "no
+    // provider … with amount 100 on base". Confirm fetches both rates again,
+    // again at 100 USDC. Same remedy as in useUnifiedRate.
+    file: "app/pages/TransactionPreview.tsx",
+    original: `          const [sellRateRes, buyRateRes] = await Promise.all([
+            fetchRate({
+              token: "USDC",
+              amount: 100,
+              currency: destFiat,
+              network: "base",
+              side: "sell",
+            }),
+            fetchRate({
+              token: "USDC",
+              amount: 100,
+              currency: sourceFiatCurrency,
+              network: "base",
+              side: "buy",
+            }),
+          ]);`,
+    replacement: `          const quoteBothLegs = (usdc: number) =>
+            Promise.all([
+              fetchRate({
+                token: "USDC",
+                amount: usdc,
+                currency: destFiat,
+                network: "base",
+                side: "sell",
+              }),
+              fetchRate({
+                token: "USDC",
+                amount: usdc,
+                currency: sourceFiatCurrency,
+                network: "base",
+                side: "buy",
+              }),
+            ]);
+          let quotedUsdc = 5;
+          let [sellRateRes, buyRateRes] = await quoteBothLegs(quotedUsdc).catch(() => {
+            quotedUsdc = 100;
+            return quoteBothLegs(quotedUsdc);
+          });
+          const dollarBuyPrice = Number(buyRateRes.data) || 0;
+          const usdcToQuote =
+            dollarBuyPrice > 0
+              ? Math.round((Number(amountSent) / dollarBuyPrice) * 100) / 100
+              : 0;
+          if (usdcToQuote > 0 && usdcToQuote !== quotedUsdc) {
+            [sellRateRes, buyRateRes] = await quoteBothLegs(usdcToQuote);
+          }`,
+  },
 ];
 
 let applied = 0;

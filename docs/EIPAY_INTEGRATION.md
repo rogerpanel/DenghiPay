@@ -430,6 +430,11 @@ USDC) and only the 100-unit question was refused. Our build now takes a
 5-unit quote to learn the price of a dollar, works out how many USDC the typed
 amount is, and prices both legs at that (`remit-rate.test.tsx`).
 
+The same 100-unit question is asked again when the user presses Confirm
+(`app/pages/TransactionPreview.tsx`), which is why the first retry showed the
+right amount (₦3,000 → TSh 5,394) and still failed. Patched the same way;
+type-checked and linted only, as that page has no test.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
