@@ -992,6 +992,97 @@ export const LegacyEipayLogoIcon = ({`,
     original: `    logo: "/logos/eipay/eipay-lockup-horizontal-dark.svg",`,
     replacement: `    logo: "/brand/eipay-lockup.png", // dark`,
   },
+  // ---------------------------------------------------------------------------
+  // The company's fee on wallet payouts. docs/EIPAY_INTEGRATION.md §1.11.
+  // Their code sent senderFee 0 to the zero address. The rate and the wallet
+  // come from settings (files/app/lib/payout-fee.ts); unset, nothing changes.
+  // ---------------------------------------------------------------------------
+  {
+    what: 'payout fee: the review screen imports the fee helper',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `import { useNetwork, useTokens } from "../context";
+import config, { getDelegationContractAddress, isNtzsProviderEnabled } from "../lib/config";`,
+    replacement: `import { useNetwork, useTokens } from "../context";
+import { getPayoutFeeConfig, payoutFee, payoutFeeUnits } from "../lib/payout-fee";
+import config, { getDelegationContractAddress, isNtzsProviderEnabled } from "../lib/config";`,
+  },
+  {
+    what: 'payout fee: worked out once for the review screen',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `  // Rendered tsx info
+  const renderedInfo = isRemit`,
+    replacement: `  // The company's fee applies to a signed-in wallet payout on an EVM network,
+  // the one path that goes through the gateway contract's createOrder.
+  const payoutFeeAmount =
+    !isRemit && !isOnramp && !isTronSelected && activeWallet?.address
+      ? payoutFee(Number(amountSent) || 0)
+      : 0;
+
+  // Rendered tsx info
+  const renderedInfo = isRemit`,
+  },
+  {
+    what: 'payout fee: shown as its own line, with the total that leaves the wallet',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `    : {
+      amount: \`\${formatNumberWithCommas(amountSent ?? 0)} \${token}\`,
+      totalValue: \`\${formatCurrency(amountReceived ?? 0, currency, \`en-\${currency.slice(0, 2)}\`)}\`,`,
+    replacement: `    : {
+      amount: \`\${formatNumberWithCommas(amountSent ?? 0)} \${token}\`,
+      ...(payoutFeeAmount > 0 && {
+        fee: \`\${formatNumberWithCommas(payoutFeeAmount)} \${token}\`,
+        total: \`\${formatNumberWithCommas(Math.round(((Number(amountSent) || 0) + payoutFeeAmount) * 1e6) / 1e6)} \${token}\`,
+      }),
+      totalValue: \`\${formatCurrency(amountReceived ?? 0, currency, \`en-\${currency.slice(0, 2)}\`)}\`,`,
+  },
+  {
+    what: 'payout fee: sent to the gateway with the company wallet as recipient',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `    const params = {
+      token: tokenAddress,
+      amount: parseUnits(amountSent.toString(), tokenDecimals ?? 18),
+      rate: packRate(rate),
+      senderFeeRecipient: zeroAddress,
+      senderFee: BigInt(0),`,
+    replacement: `    const orderAmount = parseUnits(amountSent.toString(), tokenDecimals ?? 18);
+    const feeConfig = getPayoutFeeConfig();
+    const orderFee = feeConfig ? payoutFeeUnits(orderAmount) : BigInt(0);
+    const params = {
+      token: tokenAddress,
+      amount: orderAmount,
+      rate: packRate(rate),
+      senderFeeRecipient: orderFee > BigInt(0) && feeConfig ? feeConfig.recipient : zeroAddress,
+      senderFee: orderFee,`,
+  },
+  {
+    what: 'payout fee: the balance must cover the amount and the fee',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `    if (amountSent > balance) {
+      toast.warning("Low balance. Fund your wallet.", {
+        description: \`Insufficient funds. You need \${formatNumberWithCommas(amountSent)} \${token}.\`,
+      });`,
+    replacement: `    if (amountSent + payoutFeeAmount > balance) {
+      toast.warning("Low balance. Fund your wallet.", {
+        description: \`Insufficient funds. You need \${formatNumberWithCommas(Math.round((amountSent + payoutFeeAmount) * 1e6) / 1e6)} \${token}\${payoutFeeAmount > 0 ? ", fee included" : ""}.\`,
+      });`,
+  },
+  {
+    what: 'payout fee: the form imports the fee helper',
+    file: 'app/pages/TransactionForm.tsx',
+    original: `import { kycUsdNotionalForLimitCheck } from "@/app/lib/guest-kyc";`,
+    replacement: `import { kycUsdNotionalForLimitCheck } from "@/app/lib/guest-kyc";
+import { payoutFee } from "@/app/lib/payout-fee";`,
+  },
+  {
+    what: 'payout fee: the form counts the fee when it checks the balance',
+    file: 'app/pages/TransactionForm.tsx',
+    original: `  const totalRequired = Number(amountSent) || 0;`,
+    replacement: `  const totalRequired =
+    (Number(amountSent) || 0) +
+    (currentFlow.flow === "offramp" && isWalletConnected
+      ? payoutFee(Number(amountSent) || 0)
+      : 0);`,
+  },
   {
     // Paycrest refuses some orders with only "Failed to validate payload".
     // Record its full answer and the shape of what was sent (key names and
