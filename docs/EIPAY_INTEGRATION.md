@@ -560,6 +560,36 @@ Every account still has to carry the name on the verified identity, checked
 when it is saved and again when an order is created. A user can only switch to
 or remove their own accounts. Tested by `refund-accounts.test.ts`.
 
+### 1.13 Automatic reading of Tier 4 certificates (15 Dec)
+
+When staff list pending business applications, each certificate is read once by
+Claude (Anthropic's API) and compared with the form. The reviewer sees which
+points agree and which to check: company name, registration number, country,
+whether the director on the form is named on the document, whether the document
+is a registration certificate at all, and any visible sign of editing.
+
+- **It advises; a person decides.** Nothing is approved or refused by the
+  reader, and `approve` / `reject` work exactly as before, with or without it.
+- The model only reports what is printed. The comparison with the form is done
+  in our own code (`files/app/lib/document-check.ts`), and the form's values are
+  never sent to the model. Text inside a document that tries to instruct the
+  reader is treated as a sign of alteration.
+- Off unless `ANTHROPIC_API_KEY` is in `eipay.env`. `DOCUMENT_CHECK_MODEL`
+  changes the model (default `claude-opus-5-5`). If the reader fails or declines,
+  the list says so and the reviewer reads the document by hand.
+- The result is kept in `business_verifications.document_check` (run the last
+  statement of `sql/business_verifications.sql` once). Without the column the
+  reader still works but reads again on every listing.
+- The image build adds two packages for it (`@anthropic-ai/sdk`, `zod`), pinned
+  in `infra/docker/eipay.Dockerfile`.
+- **Privacy:** certificates leave our systems to be read. Name Anthropic as a
+  processor in the privacy notice before switching this on for real users.
+- Not yet covering Tier 3: the utility bill there is checked by Dojah alone.
+  Whether a bill the reader doubts should stop the upgrade or only be flagged is
+  a company decision still open.
+- Tried only against a stand-in for the API (tests in
+  `document-check.test.ts`); not yet run against a real certificate.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the

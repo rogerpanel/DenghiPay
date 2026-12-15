@@ -87,6 +87,14 @@ let id = (process.env.BV_ID || "").toLowerCase();
     console.log("account       " + a.walletAddress);
     console.log("submitted     " + a.submittedAt);
     if (a.reviewedBy) console.log("reviewed      " + a.reviewedAt + " by " + a.reviewedBy + (a.reviewNote ? " — " + a.reviewNote : ""));
+    const c = a.documentCheck;
+    if (c && c.status === "read") {
+      console.log("auto-reading  " + (c.flags.length ? c.flags.length + " point(s) to check" : "nothing stood out") + " (advice only; you decide)");
+      for (const f of c.flags) console.log("              ✗ " + f);
+      for (const m of c.matches) console.log("              ✓ " + m);
+    } else if (c && c.status !== "not_configured") {
+      console.log("auto-reading  " + (c.flags[0] || "not available"));
+    }
     console.log("certificate   " + (a.documentUrl || "(link could not be made)"));
   }
 })().catch((e) => { console.error("✗ " + e.message); process.exit(1); });

@@ -47,6 +47,10 @@ RUN if ls -a | grep -E '^\.env' | grep -vqx '.env.example'; then \
 # every change is reviewable here. The build stops if one no longer applies.
 COPY --from=eipay_patches . /tmp/eipay-patches/
 RUN node /tmp/eipay-patches/apply.mjs
+# Packages our own added files need and their code does not have: the Anthropic
+# SDK and zod, for the document reader (files/app/lib/document-check.ts).
+# Pinned; their package.json and lockfile change only inside this image.
+RUN pnpm add @anthropic-ai/sdk@1.21.0 zod@4.4.3
 ENV NODE_ENV=production
 ENV NODE_OPTIONS=--max-old-space-size=3072
 # A fingerprint of the public (NEXT_PUBLIC_*) values, from the deploy script.

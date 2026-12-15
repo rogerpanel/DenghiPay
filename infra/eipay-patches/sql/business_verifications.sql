@@ -26,3 +26,7 @@ create index if not exists business_verifications_wallet
 
 -- No policies: only the server (service role) reads or writes this table.
 alter table public.business_verifications enable row level security;
+
+-- What the automatic reader found on the certificate (advice for the reviewer).
+alter table public.business_verifications
+  add column if not exists document_check jsonb;

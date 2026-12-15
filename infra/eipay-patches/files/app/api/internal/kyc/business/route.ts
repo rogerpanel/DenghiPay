@@ -14,6 +14,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/app/lib/supabase';
+import { checkBusinessCertificate, type DocumentCheck } from '@/app/lib/document-check';
 import {
   BUSINESS_PREREQUISITE_TIER,
   BUSINESS_TABLE,
@@ -89,6 +90,44 @@ export async function GET(request: NextRequest) {
         .join(' ');
     return !!a && words(a) === words(b);
   };
+  // A pending application's certificate is read once, the first time staff
+  // list it, and the result kept with the application. Any failure leaves the
+  // review exactly as it was without the reader.
+  const readCertificate = async (
+    row: BusinessApplicationRow & { document_check?: DocumentCheck | null },
+  ): Promise<DocumentCheck | null> => {
+    if (row.document_check) return row.document_check;
+    if (row.status !== 'pending') return null;
+    try {
+      const { data: blob, error: downloadError } = await supabaseAdmin.storage
+        .from(KYC_BUCKET)
+        .download(row.document_path);
+      if (downloadError || !blob) return null;
+      const ext = row.document_path.split('.').pop() ?? '';
+      const contentType =
+        { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[ext] ??
+        'application/pdf';
+      const result = await checkBusinessCertificate(
+        { bytes: Buffer.from(await blob.arrayBuffer()), contentType },
+        {
+          legalName: row.legal_name,
+          registrationNumber: row.registration_number,
+          country: row.country,
+          directorName: row.director_name,
+        },
+      );
+      if (result.status === 'read') {
+        await supabaseAdmin
+          .from(BUSINESS_TABLE)
+          .update({ document_check: result })
+          .eq('id', row.id);
+      }
+      return result;
+    } catch {
+      return null;
+    }
+  };
+
   const applications = await Promise.all(
     rows.map(async (row) => {
       const { data: signed } = await supabaseAdmin.storage
@@ -117,6 +156,7 @@ export async function GET(request: NextRequest) {
         reviewedBy: row.reviewed_by,
         reviewNote: row.review_note,
         documentUrl: signed?.signedUrl ?? null,
+        documentCheck: await readCertificate(row),
       };
     }),
   );
