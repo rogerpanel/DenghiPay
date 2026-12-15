@@ -760,6 +760,47 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
             [sellRateRes, buyRateRes] = await quoteBothLegs(usdcToQuote);
           }`,
   },
+  {
+    what: "transfer: show the app's own reason for refusing an order, not 'status code 422'",
+    // 15 Dec: Confirm answered "Request failed with status code 422". eipay's
+    // order route explains its refusals in an "error" field ("The refund
+    // account name doesn't match your verified identity…"), but this screen
+    // read only "message", which is where Paycrest puts its own.
+    file: "app/pages/TransactionPreview.tsx",
+    original: `          const data = e.response?.data as { message?: string } | undefined;
+          msg = data?.message || e.message;
+        } else {
+          const error = e as BaseError;
+          msg = error.shortMessage || error.message;
+        }
+        setErrorMessage(msg);
+        setErrorCount((prevCount: number) => prevCount + 1);
+      } finally {
+        setIsConfirming(false);
+      }
+      return;
+    }
+
+    if (isGuest) {`,
+    replacement: `          const data = e.response?.data as { message?: unknown; error?: unknown } | undefined;
+          msg =
+            (typeof data?.message === "string" && data.message) ||
+            (typeof data?.error === "string" && data.error) ||
+            e.message;
+        } else {
+          const error = e as BaseError;
+          msg = error.shortMessage || error.message;
+        }
+        setErrorMessage(msg);
+        setErrorCount((prevCount: number) => prevCount + 1);
+      } finally {
+        setIsConfirming(false);
+      }
+      return;
+    }
+
+    if (isGuest) {`,
+  },
 ];
 
 let applied = 0;
