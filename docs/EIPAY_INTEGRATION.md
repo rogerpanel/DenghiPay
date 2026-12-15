@@ -422,11 +422,13 @@ Our build removes the fallback for cross-border transfers: with no rate
 nothing is computed and Send stays off. Type-checked and linted; not exercised
 in a browser.
 
-Still open, theirs: the rate for both legs is always asked for **100 USDC**
-whatever the amount typed (`useUnifiedRate.ts`), while
-`infra/scripts/eipay-routes.sh` asks for 5. A route that exists for small
-amounts but not for 100 would show as "no provider". To be confirmed with the
-routes script before changing it.
+Second cause, the one that closed the route: the rate for both legs was always
+asked for **100 USDC** whatever the amount typed (`useUnifiedRate.ts`). On 15
+Dec `infra/scripts/eipay-routes.sh` (5-unit quotes) showed Base selling USDC
+for TZS and buying it with NGN, so the route was open for ₦3,000 (about 2
+USDC) and only the 100-unit question was refused. Our build now takes a
+5-unit quote to learn the price of a dollar, works out how many USDC the typed
+amount is, and prices both legs at that (`remit-rate.test.tsx`).
 
 ## 2. Before eipay goes on the server: the leaked keys
 

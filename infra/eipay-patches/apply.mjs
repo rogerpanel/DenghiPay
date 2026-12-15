@@ -643,6 +643,69 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
     }
   }, [remitRateMissing, isFetchingUnifiedRate, amountReceived, setValue]);`,
   },
+  {
+    what: "cross-border transfer: ask Paycrest about the amount being sent, not always 100 USDC",
+    // 15 Dec: "no provider available for USDC to TZS conversion with amount
+    // 100 on base" for a ₦3,000 (about 2 USDC) transfer, while
+    // infra/scripts/eipay-routes.sh showed base selling USDC for TZS at 5
+    // units. Their hook priced both legs at 100 USDC whatever was typed, so a
+    // route that takes small payouts only looked closed. It now learns the
+    // price of a dollar from a 5-unit quote (100 if that one is refused), works
+    // out how many USDC the typed amount is, and prices both legs at that.
+    file: "app/hooks/useUnifiedRate.ts",
+    original: `          const [leg1Res, leg2Res] = await Promise.all([
+            fetchRate({
+              token: "USDC",
+              amount: 100,
+              currency: fromCurr,
+              network: "base",
+              side: "buy",
+            }),
+            fetchRate({
+              token: "USDC",
+              amount: 100,
+              currency: toCurr,
+              network: "base",
+              side: "sell",
+            }),
+          ]);`,
+    replacement: `          const quoteBothLegs = (usdc: number) =>
+            Promise.all([
+              fetchRate({
+                token: "USDC",
+                amount: usdc,
+                currency: fromCurr,
+                network: "base",
+                side: "buy",
+              }),
+              fetchRate({
+                token: "USDC",
+                amount: usdc,
+                currency: toCurr,
+                network: "base",
+                side: "sell",
+              }),
+            ]);
+          let quotedUsdc = 5;
+          let [leg1Res, leg2Res] = await quoteBothLegs(quotedUsdc).catch(() => {
+            quotedUsdc = 100;
+            return quoteBothLegs(quotedUsdc);
+          });
+          const sentFiat = Number(amountSent) || 0;
+          const receivedFiat = Number(amountReceived) || 0;
+          const dollarBuyPrice = Number(leg1Res.data) || 0;
+          const dollarSellPrice = Number(leg2Res.data) || 0;
+          const typedUsdc =
+            isReceiveInputActive && receivedFiat > 0 && dollarSellPrice > 0
+              ? receivedFiat / dollarSellPrice
+              : sentFiat > 0 && dollarBuyPrice > 0
+                ? sentFiat / dollarBuyPrice
+                : 0;
+          const usdcToQuote = Math.round(typedUsdc * 100) / 100;
+          if (usdcToQuote > 0 && usdcToQuote !== quotedUsdc) {
+            [leg1Res, leg2Res] = await quoteBothLegs(usdcToQuote);
+          }`,
+  },
 ];
 
 let applied = 0;
