@@ -764,6 +764,79 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
             [sellRateRes, buyRateRes] = await quoteBothLegs(usdcToQuote);
           }`,
   },
+  // ---------------------------------------------------------------------------
+  // Tier 4 (business). docs/EIPAY_INTEGRATION.md §1.9. Their database already
+  // allows tier 4; their limits table stops at 3. A wallet reaches tier 4 only
+  // when staff set it, after checking the company by hand.
+  // ---------------------------------------------------------------------------
+  {
+    what: 'tier 4 (business): default limit, never more than tier 3 unless configured',
+    file: 'app/lib/kyc-tier-limits.ts',
+    original: `  2: 1,
+  3: 2,
+};`,
+    replacement: `  2: 1,
+  3: 2,
+  4: 2,
+};`,
+  },
+  {
+    what: 'tier 4 (business): limit read from NEXT_PUBLIC_KYC_TIER_4_MONTHLY, a number only',
+    file: 'app/lib/kyc-tier-limits.ts',
+    original: `      return parseTier3MonthlyLimit(process.env.NEXT_PUBLIC_KYC_TIER_3_MONTHLY);
+    default:`,
+    replacement: `      return parseTier3MonthlyLimit(process.env.NEXT_PUBLIC_KYC_TIER_3_MONTHLY);
+    case 4:
+      return {
+        monthly: parseNonNegativeNumber(
+          process.env.NEXT_PUBLIC_KYC_TIER_4_MONTHLY,
+          DEFAULT_KYC_MONTHLY_LIMITS[4],
+        ),
+        unlimited: false,
+      };
+    default:`,
+  },
+  {
+    what: 'tier 4 (business): included in the numeric limits record',
+    file: 'app/lib/kyc-tier-limits.ts',
+    original: `    3: getKycTierLimit(3).monthly,
+  };`,
+    replacement: `    3: getKycTierLimit(3).monthly,
+    4: getKycTierLimit(4).monthly,
+  };`,
+  },
+  {
+    what: 'tier 4 (business): a tier the client knows',
+    file: 'app/context/KYCContext.tsx',
+    original: `export type KYCTierLevel = 0 | 1 | 2 | 3;
+
+export interface KYCTier {
+  level: 0 | 1 | 2 | 3;`,
+    replacement: `export type KYCTierLevel = 0 | 1 | 2 | 3 | 4;
+
+export interface KYCTier {
+  level: KYCTierLevel;`,
+  },
+  {
+    what: 'tier 4 (business): shown with its limit and what it requires',
+    file: 'app/context/KYCContext.tsx',
+    original: `    requirements: ["Address verification"],
+  },
+};`,
+    replacement: `    requirements: ["Address verification"],
+  },
+  4: {
+    level: 4,
+    name: "Business",
+    limits: { ...getKycTierLimit(4) },
+    requirements: [
+      "Company registration documents",
+      "ID of a company director",
+      "Review by our compliance team",
+    ],
+  },
+};`,
+  },
   {
     // Paycrest refuses some orders with only "Failed to validate payload".
     // Record its full answer and the shape of what was sent (key names and

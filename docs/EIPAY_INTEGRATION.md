@@ -453,6 +453,50 @@ The sandbox also explains two refusals met at Confirm:
   sentence. It now appends the fields Paycrest names (`data: [{ field,
 message }]`), so the fault can be read off the screen.
 
+### 1.9 Tier 4 (business): first part, 15 Dec
+
+Decided by the company on 15 Dec: personal accounts stop at tier 3 with a
+monthly cap, and larger amounts require a verified business on a new tier 4,
+capped at $500,000 a month. Never unlimited.
+
+**Built so far**
+
+- `NEXT_PUBLIC_KYC_TIER_4_MONTHLY` sets the tier 4 cap. It takes a number only.
+  If it is missing, tier 4 gives no more than tier 3's built-in default, so a
+  forgotten setting can never open a large limit.
+- The profile lists tier 4 as "Business" with its cap and what it requires.
+- Their database already allowed tier 4, and re-verifying an ID or an address
+  never lowers a tier.
+
+**How an account reaches tier 4 today: by hand only.** There is no button in
+the app. After checking the company's registration documents and a director's
+ID, a staff member runs this in the Supabase SQL editor, for an account that is
+already on tier 3:
+
+```sql
+update public.user_kyc_profiles
+set tier = 4
+where wallet_address = '<wallet address, lower case>' and tier = 3;
+```
+
+Keep the documents and the name of the person who approved outside the
+database for now; nothing records them yet.
+
+**Not built yet**
+
+| Part                                                              | Waits on                                   |
+| ----------------------------------------------------------------- | ------------------------------------------ |
+| "Verify your business" form and document upload in the app        | Nothing; next piece of work                |
+| Registry check of the company (Smile ID or Dojah business lookup) | Their answer on which countries they cover |
+| Staff approval screen, with a record of who approved and when     | Nothing; follows the form                  |
+| Orders sent to Paycrest as a company, not a person                | Paycrest's answer (email of 15 Dec)        |
+| Sanctions screening of sender and recipient                       | Choice of screening provider               |
+
+Until Paycrest answers, a tier 4 account's orders still describe the sender as
+the person who verified the account. Project rule G2/D4 (personal remittances
+only at launch) has to be changed by the company before tier 4 is offered to
+anyone outside testing.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
