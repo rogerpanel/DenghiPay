@@ -880,6 +880,20 @@ export interface KYCTier {
 };`,
   },
   {
+    what: 'tier 4 (business): the browser no longer cuts a tier 4 account back to tier 3',
+    // Found 15 Dec: an approved account still read "Tier 3" in its profile.
+    // The server already applied tier 4; only the display was capped.
+    file: 'app/context/KYCContext.tsx',
+    original: `        const safeTier = Math.min(
+          Math.max(Number(data.tier) || 0, 0),
+          3,
+        ) as KYCTierLevel;`,
+    replacement: `        const safeTier = Math.min(
+          Math.max(Number(data.tier) || 0, 0),
+          4,
+        ) as KYCTierLevel;`,
+  },
+  {
     what: 'tier 4 (business): the application route sits behind sign-in like the other KYC routes',
     file: 'middleware.ts',
     original: `    "/api/kyc/tier3-verify",
