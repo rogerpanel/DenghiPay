@@ -1083,6 +1083,164 @@ import { payoutFee } from "@/app/lib/payout-fee";`,
       ? payoutFee(Number(amountSent) || 0)
       : 0);`,
   },
+  // ---------------------------------------------------------------------------
+  // Several saved bank accounts per user and currency.
+  // docs/EIPAY_INTEGRATION.md §1.12. Needs sql/refund_accounts_multiple.sql.
+  // ---------------------------------------------------------------------------
+  {
+    what: 'bank accounts: the handlers import the multi-account helpers',
+    file: 'app/lib/refund-account-api.ts',
+    original: `import { resolveInstitutionForCurrency } from "@/app/lib/refund-account-institutions";`,
+    replacement: `import { resolveInstitutionForCurrency } from "@/app/lib/refund-account-institutions";
+import {
+  listRefundAccounts,
+  mapRefundAccount,
+  refundAccountLimitReached,
+  saveRefundAccountRow,
+  MAX_REFUND_ACCOUNTS_PER_CURRENCY,
+} from "@/app/lib/refund-accounts";`,
+  },
+  {
+    what: 'bank accounts: reading returns the default account, not "the" account',
+    file: 'app/lib/refund-account-api.ts',
+    original: `    const { data, error } = await supabaseAdmin
+      .from("refund_accounts")
+      .select("*")
+      .eq("normalized_wallet_address", walletAddress)
+      .eq("currency", currency)
+      .maybeSingle();
+
+    if (error) {
+      console.error("Supabase refund_accounts GET:", error);
+      throw error;
+    }`,
+    replacement: `    const accountRows = await listRefundAccounts(walletAddress, currency);
+    const data = accountRows[0] ?? null;`,
+  },
+  {
+    what: 'bank accounts: reading also lists every saved account',
+    file: 'app/lib/refund-account-api.ts',
+    original: `    return { status: 200, body: { success: true, data: mapRow(data) } };
+  } catch (error) {
+    console.error("Error fetching refund account:", error);`,
+    replacement: `    return {
+      status: 200,
+      body: { success: true, data: mapRow(data), accounts: accountRows.map(mapRefundAccount) },
+    };
+  } catch (error) {
+    console.error("Error fetching refund account:", error);`,
+  },
+  {
+    what: 'bank accounts: saving adds an account and makes it the default',
+    file: 'app/lib/refund-account-api.ts',
+    original: `    const { data, error } = await supabaseAdmin
+      .from("refund_accounts")
+      .upsert(
+        {
+          wallet_address: walletAddress,
+          normalized_wallet_address: walletAddress,
+          currency,
+          institution,
+          institution_code: institutionCode,
+          account_identifier: accountIdentifier,
+          account_name: accountName,
+        },
+        { onConflict: "normalized_wallet_address,currency" },
+      )
+      .select()
+      .single();`,
+    replacement: `    if (
+      await refundAccountLimitReached(walletAddress, currency, institutionCode, accountIdentifier)
+    ) {
+      return {
+        status: 409,
+        body: {
+          success: false,
+          error: \`You can save up to \${MAX_REFUND_ACCOUNTS_PER_CURRENCY} accounts per currency. Remove one to add another.\`,
+        },
+      };
+    }
+
+    const { data, error } = await saveRefundAccountRow({
+      wallet_address: walletAddress,
+      normalized_wallet_address: walletAddress,
+      currency,
+      institution,
+      institution_code: institutionCode,
+      account_identifier: accountIdentifier,
+      account_name: accountName,
+    });`,
+  },
+  {
+    what: 'bank accounts: the switch and remove route sits behind sign-in',
+    file: 'middleware.ts',
+    original: `    "/api/v1/refund-account",
+    "/api/v1/payment-orders",`,
+    replacement: `    "/api/v1/refund-account",
+    "/api/v1/refund-account/:path*",
+    "/api/v1/payment-orders",`,
+  },
+  {
+    what: 'bank accounts: the review screen imports the switcher',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `import { getPayoutFeeConfig, payoutFee, payoutFeeUnits } from "../lib/payout-fee";`,
+    replacement: `import { getPayoutFeeConfig, payoutFee, payoutFeeUnits } from "../lib/payout-fee";
+import RefundAccountSwitcher from "../components/RefundAccountSwitcher";`,
+  },
+  {
+    what: 'bank accounts: the review screen lists the other saved accounts',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `                  <IoAdd className="size-5" />
+                )}
+              </span>
+            </button>
+          </div>`,
+    replacement: `                  <IoAdd className="size-5" />
+                )}
+              </span>
+            </button>
+            {refundCurrency && (
+              <RefundAccountSwitcher
+                currency={refundCurrency}
+                current={refundAccount}
+                getAccessToken={async () =>
+                  (await resolveAuth({ interactive: false })).accessToken ?? null
+                }
+                onChange={(account) => setRefundAccount(account)}
+                onAddAnother={() => {
+                  setRefundAccountAddNew(true);
+                  setRefundAccountModalOpen(true);
+                }}
+              />
+            )}
+          </div>`,
+  },
+  {
+    what: 'bank accounts: "add another" opens the form empty',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `            isOpen={refundAccountModalOpen}
+            onClose={() => setRefundAccountModalOpen(false)}`,
+    replacement: `            isOpen={refundAccountModalOpen}
+            onClose={() => {
+              setRefundAccountModalOpen(false);
+              setRefundAccountAddNew(false);
+            }}`,
+  },
+  {
+    what: 'bank accounts: the form starts empty when adding another',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `            currency={refundCurrency}
+            initial={refundAccount}`,
+    replacement: `            currency={refundCurrency}
+            initial={refundAccountAddNew ? null : refundAccount}`,
+  },
+  {
+    what: 'bank accounts: state for "add another"',
+    file: 'app/pages/TransactionPreview.tsx',
+    original: `  const [refundAccount, setRefundAccount] = useState<RefundAccountDetails | null>(`,
+    replacement: `  const [refundAccountAddNew, setRefundAccountAddNew] = useState(false);
+  const [refundAccount, setRefundAccount] = useState<RefundAccountDetails | null>(`,
+  },
   {
     // Paycrest refuses some orders with only "Failed to validate payload".
     // Record its full answer and the shape of what was sent (key names and

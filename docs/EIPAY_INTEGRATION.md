@@ -518,6 +518,48 @@ installed-app icons. The images are in `infra/eipay-patches/files/public/brand`
 the company supplied) and `infra/eipay-patches/replace` (icons). Link previews
 (Open Graph) still point at the developers' own domain and are unchanged.
 
+### 1.11 The company's fee on wallet payouts (15 Dec)
+
+Their code sent every wallet payout (stablecoin to bank or mobile money) to
+the gateway contract with a sender fee of zero and no recipient, so the company
+earned nothing on it. The fee now comes from two settings:
+
+```
+NEXT_PUBLIC_PAYOUT_FEE_PERCENT=1.125
+NEXT_PUBLIC_PAYOUT_FEE_RECIPIENT=0x…   (the company wallet)
+```
+
+The fee is added on top of the amount: the recipient still receives what was
+quoted, and the sender's wallet is debited the amount plus the fee. The review
+screen shows "Fee" and "Total", and both balance checks count the fee. With
+either setting missing or malformed, or a percent above 5, no fee is charged.
+
+The rate decided on 15 Dec is 150 % of what Paycrest charges. Paycrest's
+proportional charge on sender orders is 0.75 % by the developers' own figure
+(`DEFAULT_SENDER_FEE_RATE`), which gives 1.125 %. That 0.75 % has not been
+confirmed with Paycrest; the question is in the email of 15 Dec. Change the
+setting when they answer.
+
+Not covered: payouts from a Tron wallet and payouts by a visitor who is not
+signed in take other paths and carry no company fee. Naira and shilling orders
+and cross-border transfers are charged through the sender fee configured on
+the Paycrest dashboard, not through this setting.
+
+### 1.12 Several bank accounts per user (15 Dec)
+
+Their database allowed one bank account per user and currency. A user can now
+save up to five per currency, one of which is the default that orders use. On
+the review screen the other saved accounts are listed under the one in use,
+each with "Use this" and "Remove", and "+ Add another account".
+
+**One-time database step, just before deploying:** run
+`infra/eipay-patches/sql/refund_accounts_multiple.sql` in the Supabase SQL
+editor.
+
+Every account still has to carry the name on the verified identity, checked
+when it is saved and again when an order is created. A user can only switch to
+or remove their own accounts. Tested by `refund-accounts.test.ts`.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
