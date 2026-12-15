@@ -453,44 +453,52 @@ The sandbox also explains two refusals met at Confirm:
   sentence. It now appends the fields Paycrest names (`data: [{ field,
 message }]`), so the fault can be read off the screen.
 
-### 1.9 Tier 4 (business): first part, 15 Dec
+### 1.9 Tier 4 (business), 15 Dec
 
 Decided by the company on 15 Dec: personal accounts stop at tier 3 with a
 monthly cap, and larger amounts require a verified business on a new tier 4,
 capped at $500,000 a month. Never unlimited.
 
-**Built so far**
+**Limit.** `NEXT_PUBLIC_KYC_TIER_4_MONTHLY` sets the cap. It takes a number
+only. If it is missing, tier 4 gives no more than tier 3's built-in default,
+so a forgotten setting can never open a large limit.
 
-- `NEXT_PUBLIC_KYC_TIER_4_MONTHLY` sets the tier 4 cap. It takes a number only.
-  If it is missing, tier 4 gives no more than tier 3's built-in default, so a
-  forgotten setting can never open a large limit.
-- The profile lists tier 4 as "Business" with its cap and what it requires.
-- Their database already allowed tier 4, and re-verifying an ID or an address
-  never lowers a tier.
+**One-time database step.** Run
+`infra/eipay-patches/sql/business_verifications.sql` in the Supabase SQL
+editor. It creates the table of applications; only the server can read it.
 
-**How an account reaches tier 4 today: by hand only.** There is no button in
-the app. After checking the company's registration documents and a director's
-ID, a staff member runs this in the Supabase SQL editor, for an account that is
-already on tier 3:
+**The applicant.** A tier 3 account sees "Verify your business" in its
+profile. The form asks for the registered company name, registration number,
+country, a director's full name, and the registration certificate (PDF, JPEG,
+PNG or WebP, up to 5 MB; the file is judged by its contents). The application
+is saved as pending. Nothing in the app raises the tier. One application can be
+open at a time, five in total per account.
 
-```sql
-update public.user_kyc_profiles
-set tier = 4
-where wallet_address = '<wallet address, lower case>' and tier = 3;
+**Staff.** On the server:
+
+```bash
+infra/scripts/eipay-business.sh list
+infra/scripts/eipay-business.sh approve ID "Your Name" "what you checked"
+infra/scripts/eipay-business.sh reject ID "Your Name" "reason shown to the applicant"
 ```
 
-Keep the documents and the name of the person who approved outside the
-database for now; nothing records them yet.
+`list` prints each application with a link to its certificate that works for
+one hour. Approval raises the account from tier 3 to tier 4 and records who
+approved and when; a decision cannot be made twice. Before approving, check
+the certificate against the country's company registry by hand, and that the
+director named is the person whose ID verified the account.
+
+The code is our own, added beside the developers' (`infra/eipay-patches/files`)
+and tested by `business.test.ts`.
 
 **Not built yet**
 
 | Part                                                              | Waits on                                   |
 | ----------------------------------------------------------------- | ------------------------------------------ |
-| "Verify your business" form and document upload in the app        | Nothing; next piece of work                |
 | Registry check of the company (Smile ID or Dojah business lookup) | Their answer on which countries they cover |
-| Staff approval screen, with a record of who approved and when     | Nothing; follows the form                  |
 | Orders sent to Paycrest as a company, not a person                | Paycrest's answer (email of 15 Dec)        |
 | Sanctions screening of sender and recipient                       | Choice of screening provider               |
+| A staff screen in place of the server command                     | Nothing; when volume justifies it          |
 
 Until Paycrest answers, a tier 4 account's orders still describe the sender as
 the person who verified the account. Project rule G2/D4 (personal remittances

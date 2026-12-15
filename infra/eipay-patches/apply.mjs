@@ -8,7 +8,29 @@
 // replacement is already there (they made the change upstream) it is skipped;
 // if neither is there the build stops, because the code around it changed and
 // someone has to look. Nothing is matched loosely.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Whole files of our own (never copies of theirs), added beside their code:
+// everything under files/ goes to the same path in the checkout. If they add
+// a file of the same name the build stops rather than overwrite it.
+const ownFiles = join(dirname(fileURLToPath(import.meta.url)), 'files');
+let added = 0;
+if (existsSync(ownFiles)) {
+  for (const entry of readdirSync(ownFiles, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const from = join(entry.parentPath, entry.name);
+    const to = from.slice(ownFiles.length + 1);
+    if (existsSync(to) && readFileSync(to, 'utf8') !== readFileSync(from, 'utf8')) {
+      console.error(`eipay patch: ${to} now exists in their code — review it`);
+      process.exit(1);
+    }
+    cpSync(from, to);
+    added++;
+  }
+}
+console.log(`eipay patches: ${added} own files added`);
 
 const changes = [
   {
@@ -836,6 +858,32 @@ export interface KYCTier {
     ],
   },
 };`,
+  },
+  {
+    what: 'tier 4 (business): the application route sits behind sign-in like the other KYC routes',
+    file: 'middleware.ts',
+    original: `    "/api/kyc/tier3-verify",
+    "/api/phone/send-otp",`,
+    replacement: `    "/api/kyc/tier3-verify",
+    "/api/kyc/business",
+    "/api/phone/send-otp",`,
+  },
+  {
+    what: 'tier 4 (business): the profile imports the "Verify your business" card',
+    file: 'app/components/ProfileView.tsx',
+    original: `import TransactionLimitModal from "./TransactionLimitModal";`,
+    replacement: `import TransactionLimitModal from "./TransactionLimitModal";
+import BusinessVerificationCard from "./BusinessVerificationCard";`,
+  },
+  {
+    what: 'tier 4 (business): tier 3 accounts are offered "Verify your business"',
+    file: 'app/components/ProfileView.tsx',
+    original: `            {/* Tier Information */}
+            {Object.values(KYC_TIERS)`,
+    replacement: `            {tier === 3 && <BusinessVerificationCard />}
+
+            {/* Tier Information */}
+            {Object.values(KYC_TIERS)`,
   },
   {
     // Paycrest refuses some orders with only "Failed to validate payload".
