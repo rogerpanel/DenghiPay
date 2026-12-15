@@ -765,6 +765,38 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
           }`,
   },
   {
+    // Paycrest refuses some orders with only "Failed to validate payload".
+    // Record its full answer and the shape of what was sent (key names and
+    // value types only, never the values) so the fault can be read from the
+    // server log.
+    file: 'app/api/v1/payment-orders/route.ts',
+    original: `    const responseTime = Date.now() - startTime;
+    trackApiResponse("/api/v1/payment-orders", "POST", status, responseTime, {`,
+    replacement: `    if (status >= 400) {
+      const shapeOf = (v: unknown): unknown =>
+        Array.isArray(v)
+          ? v.map(shapeOf)
+          : v && typeof v === "object"
+            ? Object.fromEntries(
+                Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, shapeOf(x)]),
+              )
+            : typeof v === "string"
+              ? "string(" + v.length + ")"
+              : typeof v;
+      console.error(
+        "[payment-orders] aggregator refused the order",
+        JSON.stringify({
+          status,
+          answer: JSON.stringify(data ?? null).slice(0, 1000),
+          sent: shapeOf(body),
+        }),
+      );
+    }
+
+    const responseTime = Date.now() - startTime;
+    trackApiResponse("/api/v1/payment-orders", "POST", status, responseTime, {`,
+  },
+  {
     what: "transfer: show the app's own reason for refusing an order, not 'status code 422'",
     // 15 Dec: Confirm answered "Request failed with status code 422". eipay's
     // order route explains its refusals in an "error" field ("The refund
@@ -800,7 +832,11 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
                 })
                 .filter(Boolean)
                 .join("; ")
-            : "";
+            : typeof data?.data === "string"
+              ? data.data
+              : data?.data && typeof data.data === "object"
+                ? JSON.stringify(data.data).slice(0, 200)
+                : "";
           msg =
             ((typeof data?.message === "string" && data.message) ||
               (typeof data?.error === "string" && data.error) ||
