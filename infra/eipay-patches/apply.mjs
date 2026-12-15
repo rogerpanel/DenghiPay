@@ -824,23 +824,29 @@ async function giveTryBack(walletAddress: string, countAfterThisTry: unknown) {
             | undefined;
           // Paycrest's "Failed to validate payload" names the field at fault
           // in data: [{ field, message }]. Without it the user cannot act.
+          const faultText = (d: unknown) => {
+            const f = (d ?? {}) as { field?: unknown; message?: unknown };
+            return typeof f.message === "string"
+              ? f.message
+              : typeof f.field === "string"
+                ? f.field
+                : "";
+          };
           const fieldFaults = Array.isArray(data?.data)
-            ? data.data
-                .map((d) => {
-                  const f = (d ?? {}) as { field?: unknown; message?: unknown };
-                  return [f.field, f.message].filter((x) => typeof x === "string").join(": ");
-                })
-                .filter(Boolean)
-                .join("; ")
+            ? data.data.map(faultText).filter(Boolean).join("; ")
             : typeof data?.data === "string"
               ? data.data
-              : data?.data && typeof data.data === "object"
-                ? JSON.stringify(data.data).slice(0, 200)
-                : "";
-          msg =
-            ((typeof data?.message === "string" && data.message) ||
-              (typeof data?.error === "string" && data.error) ||
-              e.message) + (fieldFaults ? " (" + fieldFaults + ")" : "");
+              : faultText(data?.data);
+          const base =
+            (typeof data?.message === "string" && data.message) ||
+            (typeof data?.error === "string" && data.error) ||
+            e.message;
+          // Paycrest only accepts naira from a sender verified by BVN or NIN.
+          msg = /needs the BVN or the NIN/i.test(fieldFaults)
+            ? "To send naira, your identity must be verified with your BVN or NIN. A passport or other document is not accepted for naira transfers."
+            : fieldFaults
+              ? base + ": " + fieldFaults.slice(0, 200)
+              : base;
         } else {
           const error = e as BaseError;
           msg = error.shortMessage || error.message;
