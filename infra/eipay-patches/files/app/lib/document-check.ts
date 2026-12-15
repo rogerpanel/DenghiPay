@@ -72,6 +72,8 @@ const letters = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLow
 export function sameCompanyName(a: string, b: string): boolean {
   const core = (s: string) =>
     letters(s)
+      // "S.A.R.L." and "S.A." are read as "sarl" and "sa".
+      .replace(/\./g, '')
       .replace(/[^a-z0-9\s]/g, ' ')
       .split(/\s+/)
       .filter(
