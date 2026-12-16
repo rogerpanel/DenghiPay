@@ -584,11 +584,55 @@ is a registration certificate at all, and any visible sign of editing.
   in `infra/docker/eipay.Dockerfile`.
 - **Privacy:** certificates leave our systems to be read. Name Anthropic as a
   processor in the privacy notice before switching this on for real users.
-- Not yet covering Tier 3: the utility bill there is checked by Dojah alone.
-  Whether a bill the reader doubts should stop the upgrade or only be flagged is
-  a company decision still open.
 - Tried only against a stand-in for the API (tests in
   `document-check.test.ts`); not yet run against a real certificate.
+
+### 1.14 Tier 3: a doubted utility bill is flagged, with a deadline (16 Dec)
+
+Company decision (16 Dec): a bill the automatic reading doubts does **not** stop
+the Tier 3 upgrade. The account is flagged for staff, the user is asked for the
+right bill within a set time, and if it does not arrive the account is put on
+hold.
+
+1. Dojah approves the bill and the account becomes Tier 3, as before.
+2. In the background the bill is read by Claude and compared with the account:
+   is it a utility bill, is it legible, is the name the ID-verified name, is the
+   address the one entered, is it from the right country, is it dated within
+   the last three months, are there signs of editing.
+3. If any point fails, a row is opened in `address_rechecks` with a deadline
+   `ADDRESS_RECHECK_HOURS` ahead (24 if unset).
+4. The user sees a notice on every page listing the points and the time left,
+   with an upload box. A replacement that reads clean clears the flag at once.
+   One that is still wrong leaves the flag and the deadline unchanged (five
+   replacements at most). One the reader cannot judge passes to staff, with no
+   hold while it waits.
+5. When the deadline passes, the account is **on hold**: it can sign in and
+   upload a bill, but new orders and wallet payouts are refused
+   (`/api/v1/payment-orders` and its `message-hash` route answer 403). A clean
+   replacement lifts this hold.
+6. Staff, on the server:
+   `infra/scripts/eipay-address.sh list` shows each flag with a link to the
+   bill; `clear ID "Name"` accepts the bill and lifts any hold;
+   `block ID "Name" "reason"` holds the account at once, and only `clear` lifts
+   a hold placed by staff.
+
+Things to know:
+
+- Off unless `ANTHROPIC_API_KEY` is set (§1.13). Run `sql/address_rechecks.sql`
+  once. If the table is missing or unreadable nobody is held: a fault in this
+  feature must not stop every transfer.
+- A hold stops new transfers only. The tier is not lowered, the account is not
+  closed, and a transfer already under way completes.
+- The hold is enforced where the server takes part. Someone calling the
+  Paycrest contract directly from their own wallet, outside eipay.money, is
+  outside our reach, as for every other limit.
+- A bill in a landlord's or relative's name is flagged. That is common and
+  honest; `clear` is the answer when staff are satisfied.
+- A replacement bill is read by Claude only; it does not go back through Dojah.
+- Staff are not notified: someone has to run `list`. A daily look is the
+  minimum until an alert is added.
+- Tried only against stand-ins for the API and the database
+  (`address-recheck.test.ts`); not yet run with a real bill.
 
 ## 2. Before eipay goes on the server: the leaked keys
 

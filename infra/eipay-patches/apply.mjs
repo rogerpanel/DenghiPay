@@ -920,6 +920,113 @@ import BusinessVerificationCard from "./BusinessVerificationCard";`,
             {Object.values(KYC_TIERS)`,
   },
   // ---------------------------------------------------------------------------
+  // Tier 3: a second, automatic reading of the utility bill (16 Dec). The
+  // upgrade stands; a doubted bill is flagged for staff and the user is given
+  // a set time to send the right one, after which sending money is put on
+  // hold. The logic is in files/app/lib/address-recheck.ts.
+  // ---------------------------------------------------------------------------
+  {
+    what: 'tier 3 recheck: the address route imports the second reading',
+    file: 'app/api/kyc/tier3-verify/route.ts',
+    original: `import { createKycReporter, emitKycEvent } from "@/app/lib/kyc-telemetry";`,
+    replacement: `import { createKycReporter, emitKycEvent } from "@/app/lib/kyc-telemetry";
+import { reviewBillAfterUpgrade } from "@/app/lib/address-recheck";`,
+  },
+  {
+    what: 'tier 3 recheck: once the upgrade is recorded, the bill is read in the background',
+    file: 'app/api/kyc/tier3-verify/route.ts',
+    original: `      tierTo: Math.max(currentTier, 3),
+      statusCode: 200,
+    });
+`,
+    replacement: `      tierTo: Math.max(currentTier, 3),
+      statusCode: 200,
+    });
+
+    // Not awaited: the user's upgrade is not kept waiting, and a fault in the
+    // reading changes nothing (the function never throws).
+    void reviewBillAfterUpgrade({
+      walletAddress,
+      documentPath: path,
+      bytes: buffer,
+      contentType: mime,
+      typed: {
+        houseNumber: houseNumber?.trim() || null,
+        streetAddress: streetAddress?.trim() || null,
+        country: trimmedCountry,
+      },
+    });
+`,
+  },
+  {
+    what: 'tier 3 recheck: the order route imports the hold check',
+    file: 'app/api/v1/payment-orders/route.ts',
+    original: `import { FALLBACK_FIAT_USD_RATES } from "@/app/lib/guest-kyc";`,
+    replacement: `import { FALLBACK_FIAT_USD_RATES } from "@/app/lib/guest-kyc";
+import { BLOCKED_MESSAGE, isAccountOnHold } from "@/app/lib/address-recheck";`,
+  },
+  {
+    what: 'tier 3 recheck: an account on hold cannot create an order',
+    file: 'app/api/v1/payment-orders/route.ts',
+    original: `    trackApiRequest(request, "/api/v1/payment-orders", "POST", { wallet_address: walletAddress });
+`,
+    replacement: `    trackApiRequest(request, "/api/v1/payment-orders", "POST", { wallet_address: walletAddress });
+
+    if (await isAccountOnHold(walletAddress)) {
+      return NextResponse.json(
+        { success: false, error: BLOCKED_MESSAGE, message: BLOCKED_MESSAGE },
+        { status: 403 },
+      );
+    }
+`,
+  },
+  {
+    what: 'tier 3 recheck: an account on hold cannot prepare a wallet payout either',
+    file: 'app/api/v1/payment-orders/message-hash/route.ts',
+    original: `export const POST = withRateLimit(async (request: NextRequest) => {
+  const result = await handleCreateMessageHash(request);`,
+    replacement: `export const POST = withRateLimit(async (request: NextRequest) => {
+  if (await isAccountOnHold(request.headers.get("x-wallet-address"))) {
+    return NextResponse.json(
+      { success: false, error: BLOCKED_MESSAGE, message: BLOCKED_MESSAGE },
+      { status: 403 },
+    );
+  }
+  const result = await handleCreateMessageHash(request);`,
+  },
+  {
+    what: 'tier 3 recheck: the wallet payout route imports the hold check',
+    file: 'app/api/v1/payment-orders/message-hash/route.ts',
+    original: `import { handleCreateMessageHash } from "@/app/lib/payment-order-message-hash";`,
+    replacement: `import { handleCreateMessageHash } from "@/app/lib/payment-order-message-hash";
+import { BLOCKED_MESSAGE, isAccountOnHold } from "@/app/lib/address-recheck";`,
+  },
+  {
+    what: 'tier 3 recheck: the replacement-bill route sits behind sign-in',
+    file: 'middleware.ts',
+    original: `    "/api/kyc/business",
+    "/api/phone/send-otp",`,
+    replacement: `    "/api/kyc/business",
+    "/api/kyc/address-recheck",
+    "/api/phone/send-otp",`,
+  },
+  {
+    what: 'tier 3 recheck: the notice is part of every page',
+    file: 'app/components/AppLayout.tsx',
+    original: `import AutoTranslate from "./AutoTranslate";`,
+    replacement: `import AutoTranslate from "./AutoTranslate";
+import AddressRecheckNotice from "./AddressRecheckNotice";`,
+  },
+  {
+    what: 'tier 3 recheck: the notice is drawn above the page for a flagged account',
+    file: 'app/components/AppLayout.tsx',
+    original: `          <PWAInstall />
+          <MaintenanceNoticeModal />`,
+    replacement: `          <PWAInstall />
+          <AddressRecheckNotice />
+          <MaintenanceNoticeModal />`,
+  },
+  // ---------------------------------------------------------------------------
   // The company's own eiPay logo (15 Dec), in place of the developers' mark.
   // The images are in files/public/brand and replace/.
   // ---------------------------------------------------------------------------
