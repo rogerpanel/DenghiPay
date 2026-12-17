@@ -1027,6 +1027,36 @@ import AddressRecheckNotice from "./AddressRecheckNotice";`,
           <MaintenanceNoticeModal />`,
   },
   // ---------------------------------------------------------------------------
+  // BVN or NIN with a selfie, through Dojah (17 Dec): a second way to hold the
+  // identity Paycrest requires of naira senders. The logic is in
+  // files/app/api/kyc/dojah-id and files/app/lib/dojah-identity.ts.
+  // ---------------------------------------------------------------------------
+  {
+    what: 'BVN/NIN (Dojah): the verification route sits behind sign-in',
+    file: 'middleware.ts',
+    original: `    "/api/kyc/address-recheck",
+    "/api/phone/send-otp",`,
+    replacement: `    "/api/kyc/address-recheck",
+    "/api/kyc/dojah-id",
+    "/api/phone/send-otp",`,
+  },
+  {
+    what: 'BVN/NIN (Dojah): the profile imports the card',
+    file: 'app/components/ProfileView.tsx',
+    original: `import BusinessVerificationCard from "./BusinessVerificationCard";`,
+    replacement: `import BusinessVerificationCard from "./BusinessVerificationCard";
+import NairaIdentityCard from "./NairaIdentityCard";`,
+  },
+  {
+    what: 'BVN/NIN (Dojah): the profile offers the card once the phone is verified',
+    file: 'app/components/ProfileView.tsx',
+    original: `            {tier === 3 && <BusinessVerificationCard />}
+`,
+    replacement: `            {tier >= 1 && <NairaIdentityCard />}
+            {tier === 3 && <BusinessVerificationCard />}
+`,
+  },
+  // ---------------------------------------------------------------------------
   // The company's own eiPay logo (15 Dec), in place of the developers' mark.
   // The images are in files/public/brand and replace/.
   // ---------------------------------------------------------------------------

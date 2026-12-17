@@ -634,6 +634,39 @@ Things to know:
 - Tried only against stand-ins for the API and the database
   (`address-recheck.test.ts`); not yet run with a real bill.
 
+### 1.15 BVN or NIN with a selfie, through Dojah (17 Dec)
+
+Paycrest accepts only a BVN or NIN from someone sending naira (§1.8), and Smile
+ID has not enabled either for our account. Dojah confirmed on 16 Dec that both
+are available to us, so this is a second way to hold one.
+
+- **Where:** profile → "Sending naira?" → "Verify with BVN or NIN". Offered once
+  the phone is verified, until a BVN or NIN is on record.
+- **What the user gives:** the 11-digit number, a selfie taken in the page
+  (camera, or the phone's camera app where the browser gives none) and consent.
+- **What the server does** (`files/app/api/kyc/dojah-id/route.ts`):
+  1. Dojah's liveness check on the selfie (`POST /api/v1/ml/liveness`).
+  2. Dojah's selfie match against the register's photo
+     (`POST /api/v1/kyc/bvn/verify` or `/nin/verify`, threshold 90).
+  3. Refuses a number already verified on another account.
+  4. Records the number, the register's name and date of birth, and keeps the
+     selfie in the KYC bucket under `tier2/{wallet}/` as the audit record.
+- **Tier:** a tier 1 account becomes tier 2. A tier 2 to 4 account keeps its
+  tier; the BVN or NIN replaces the document on record (a passport, say), and
+  only if the register's name is the name already verified.
+- **Tries:** five, shared with the other identity checks. A try is returned
+  when the fault is Dojah's or ours (outage, empty Dojah wallet, bad key).
+- **Sandbox:** with `DOJAH_BASE_URL=https://sandbox.dojah.io` the people are
+  invented, so no name or birth date is stored and the name comparison is
+  skipped. The test numbers are BVN `22222222222` and NIN `70123456789`. An
+  account verified this way holds a made-up BVN: do not send real naira on it.
+- **Cost in production:** two charged calls per successful verification
+  (liveness and match). `DOJAH_LIVENESS_CHECK=0` drops the first.
+- **Not covered:** Dojah's webhooks (these calls answer at once, none is
+  needed); other countries' IDs, which stay with Smile ID.
+- Built from Dojah's published pages and tried against a stand-in
+  (`dojah-id.test.ts`); not yet run against Dojah's sandbox or live service.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
