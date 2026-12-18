@@ -959,47 +959,50 @@ import { reviewBillAfterUpgrade } from "@/app/lib/address-recheck";`,
 `,
   },
   {
-    what: 'tier 3 recheck: the order route imports the hold check',
+    what: 'transfer gate: the order route imports the check made before sending',
     file: 'app/api/v1/payment-orders/route.ts',
     original: `import { FALLBACK_FIAT_USD_RATES } from "@/app/lib/guest-kyc";`,
     replacement: `import { FALLBACK_FIAT_USD_RATES } from "@/app/lib/guest-kyc";
-import { BLOCKED_MESSAGE, isAccountOnHold } from "@/app/lib/address-recheck";`,
+import { transferGate } from "@/app/lib/transfer-gate";`,
   },
   {
-    what: 'tier 3 recheck: an account on hold cannot create an order',
+    what: 'transfer gate: a held or sanctions-matched account cannot create an order',
     file: 'app/api/v1/payment-orders/route.ts',
     original: `    trackApiRequest(request, "/api/v1/payment-orders", "POST", { wallet_address: walletAddress });
 `,
     replacement: `    trackApiRequest(request, "/api/v1/payment-orders", "POST", { wallet_address: walletAddress });
 
-    if (await isAccountOnHold(walletAddress)) {
+    // Sanctions screening and any hold on the account (transfer-gate.ts).
+    const gate = await transferGate(walletAddress);
+    if (!gate.allowed) {
       return NextResponse.json(
-        { success: false, error: BLOCKED_MESSAGE, message: BLOCKED_MESSAGE },
-        { status: 403 },
+        { success: false, error: gate.message, message: gate.message },
+        { status: gate.status },
       );
     }
 `,
   },
   {
-    what: 'tier 3 recheck: an account on hold cannot prepare a wallet payout either',
+    what: 'transfer gate: nor can it prepare a wallet payout',
     file: 'app/api/v1/payment-orders/message-hash/route.ts',
     original: `export const POST = withRateLimit(async (request: NextRequest) => {
   const result = await handleCreateMessageHash(request);`,
     replacement: `export const POST = withRateLimit(async (request: NextRequest) => {
-  if (await isAccountOnHold(request.headers.get("x-wallet-address"))) {
+  const gate = await transferGate(request.headers.get("x-wallet-address"));
+  if (!gate.allowed) {
     return NextResponse.json(
-      { success: false, error: BLOCKED_MESSAGE, message: BLOCKED_MESSAGE },
-      { status: 403 },
+      { success: false, error: gate.message, message: gate.message },
+      { status: gate.status },
     );
   }
   const result = await handleCreateMessageHash(request);`,
   },
   {
-    what: 'tier 3 recheck: the wallet payout route imports the hold check',
+    what: 'transfer gate: the wallet payout route imports the check',
     file: 'app/api/v1/payment-orders/message-hash/route.ts',
     original: `import { handleCreateMessageHash } from "@/app/lib/payment-order-message-hash";`,
     replacement: `import { handleCreateMessageHash } from "@/app/lib/payment-order-message-hash";
-import { BLOCKED_MESSAGE, isAccountOnHold } from "@/app/lib/address-recheck";`,
+import { transferGate } from "@/app/lib/transfer-gate";`,
   },
   {
     what: 'tier 3 recheck: the replacement-bill route sits behind sign-in',
@@ -1055,6 +1058,160 @@ import NairaIdentityCard from "./NairaIdentityCard";`,
     replacement: `            {tier >= 1 && <NairaIdentityCard />}
             {tier === 3 && <BusinessVerificationCard />}
 `,
+  },
+  // ---------------------------------------------------------------------------
+  // Privacy notice (18 Dec): names the providers now in use and says what the
+  // sanctions screening and the automatic document reading do. Counsel has
+  // not reviewed this wording.
+  // ---------------------------------------------------------------------------
+  {
+    what: 'privacy policy (English): the providers we use, processing abroad, screening and records',
+    file: 'app/components/PrivacyPolicy.tsx',
+    original: `        understand its practices.
+      </p>
+`,
+    replacement: `        understand its practices.
+      </p>
+      <p>7.4. Providers We Use</p>
+      <p>
+        To operate Eipay, COGEL currently shares the Personal Data described
+        below with these providers, each only for the purpose stated:
+        <br />
+        Privy: sign-in and wallet. Your email address or phone number and
+        wallet address.
+        <br />
+        Twilio and KudiSMS: sending the verification code to your phone. Your
+        phone number.
+        <br />
+        Smile ID: verifying your identity document and face. Your document
+        details, document images, and selfie.
+        <br />
+        Dojah: verifying a Nigerian BVN or NIN against your selfie, checking
+        proof of address, and screening against sanctions and
+        politically-exposed-person lists. Your BVN or NIN, selfie, utility
+        bill, name, and date of birth.
+        <br />
+        Anthropic: automated reading of the utility bill or company
+        registration document you upload, to compare it with your account.
+        The document image.
+        <br />
+        Paycrest: carrying out your transfer. Your name, date of birth,
+        identity document type and number, phone number where required, and
+        the recipient's account details.
+        <br />
+        Supabase: hosting our database and the documents and selfies we keep
+        as verification records.
+      </p>
+      <p>7.5. Processing Outside Your Country</p>
+      <p>
+        These providers and their own sub-processors may process Personal
+        Data in countries other than the one you live in, including countries
+        whose data protection laws differ from yours. Where the law requires
+        it, COGEL relies on the safeguards that law provides for such
+        transfers.
+      </p>
+      <p>7.6. Screening and Automated Checks</p>
+      <p>
+        Before a transfer, and periodically afterwards, COGEL screens
+        identified users against sanctions and politically-exposed-person
+        lists, as anti-money-laundering rules require. A match can delay or
+        prevent a transfer while a member of our team reviews it. Uploaded
+        documents are read automatically; if a document does not appear to
+        match your account, we may ask you for another one within a stated
+        time, and sending may be paused if it is not provided. You may ask
+        for any such outcome to be reviewed by a person by contacting us.
+      </p>
+      <p>7.7. Verification Records</p>
+      <p>
+        COGEL keeps identity verification records, including selfies and
+        uploaded documents, for as long as applicable anti-money-laundering
+        and record-keeping laws require, and then deletes them.
+      </p>
+`,
+  },
+  {
+    what: 'privacy policy (English): the date of the notice',
+    file: 'app/components/PrivacyPolicy.tsx',
+    original: `        Last updated: 18 October 2026`,
+    replacement: `        Last updated: 18 December 2026`,
+  },
+  {
+    what: 'privacy policy (French): the providers we use, processing abroad, screening and records',
+    file: 'app/components/PrivacyPolicyFr.tsx',
+    original: `        comprendre ses pratiques.
+      </p>
+`,
+    replacement: `        comprendre ses pratiques.
+      </p>
+      <p>7.4. Prestataires auxquels nous faisons appel</p>
+      <p>
+        Pour exploiter Eipay, COGEL partage actuellement les Données
+        personnelles décrites ci-dessous avec les prestataires suivants,
+        chacun uniquement pour la finalité indiquée :
+        <br />
+        Privy : connexion et portefeuille. Votre adresse e-mail ou numéro de
+        téléphone et l'adresse de votre portefeuille.
+        <br />
+        Twilio et KudiSMS : envoi du code de vérification sur votre
+        téléphone. Votre numéro de téléphone.
+        <br />
+        Smile ID : vérification de votre pièce d'identité et de votre
+        visage. Les informations et images de votre pièce et votre selfie.
+        <br />
+        Dojah : vérification d'un BVN ou NIN nigérian au regard de votre
+        selfie, contrôle du justificatif de domicile et filtrage au regard
+        des listes de sanctions et de personnes politiquement exposées.
+        Votre BVN ou NIN, votre selfie, votre facture, votre nom et votre
+        date de naissance.
+        <br />
+        Anthropic : lecture automatisée de la facture ou du document
+        d'immatriculation de société que vous téléversez, afin de le
+        comparer à votre compte. L'image du document.
+        <br />
+        Paycrest : exécution de votre transfert. Votre nom, votre date de
+        naissance, le type et le numéro de votre pièce d'identité, votre
+        numéro de téléphone lorsque cela est requis, et les coordonnées du
+        compte du bénéficiaire.
+        <br />
+        Supabase : hébergement de notre base de données ainsi que des
+        documents et selfies que nous conservons comme preuves de
+        vérification.
+      </p>
+      <p>7.5. Traitement hors de votre pays</p>
+      <p>
+        Ces prestataires et leurs propres sous-traitants peuvent traiter des
+        Données personnelles dans des pays autres que celui où vous résidez,
+        y compris des pays dont la législation en matière de protection des
+        données diffère de la vôtre. Lorsque la loi l'exige, COGEL s'appuie
+        sur les garanties que cette loi prévoit pour de tels transferts.
+      </p>
+      <p>7.6. Filtrage et contrôles automatisés</p>
+      <p>
+        Avant un transfert, puis périodiquement, COGEL vérifie les
+        utilisateurs identifiés au regard des listes de sanctions et de
+        personnes politiquement exposées, comme l'exigent les règles de
+        lutte contre le blanchiment. Une correspondance peut retarder ou
+        empêcher un transfert le temps qu'un membre de notre équipe
+        l'examine. Les documents téléversés sont lus automatiquement ; si un
+        document ne semble pas correspondre à votre compte, nous pouvons
+        vous en demander un autre dans un délai indiqué, et l'envoi peut
+        être suspendu s'il n'est pas fourni. Vous pouvez demander qu'une
+        telle décision soit réexaminée par une personne en nous contactant.
+      </p>
+      <p>7.7. Preuves de vérification</p>
+      <p>
+        COGEL conserve les preuves de vérification d'identité, y compris les
+        selfies et les documents téléversés, aussi longtemps que l'exigent
+        les lois applicables en matière de lutte contre le blanchiment et de
+        conservation des documents, puis les supprime.
+      </p>
+`,
+  },
+  {
+    what: 'privacy policy (French): the date of the notice',
+    file: 'app/components/PrivacyPolicyFr.tsx',
+    original: `        Dernière mise à jour : 18 octobre 2026`,
+    replacement: `        Dernière mise à jour : 18 décembre 2026`,
   },
   // ---------------------------------------------------------------------------
   // The company's own eiPay logo (15 Dec), in place of the developers' mark.

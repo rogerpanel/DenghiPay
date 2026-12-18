@@ -667,6 +667,54 @@ are available to us, so this is a second way to hold one.
 - Built from Dojah's published pages and tried against a stand-in
   (`dojah-id.test.ts`); not yet run against Dojah's sandbox or live service.
 
+### 1.16 Sanctions screening of senders, through Dojah (18 Dec)
+
+eipay had no sanctions screening. This adds it for the person sending.
+
+- **When:** the first time an identified account (tier 2 or higher) creates an
+  order or prepares a wallet payout, and again once its last screening is
+  older than `SANCTIONS_RESCREEN_DAYS` (30). Accounts that never send are never
+  charged for.
+- **What is sent to Dojah:** the verified name and date of birth
+  (`POST /api/v2/aml/screening`, sanctions and politically-exposed-person
+  lists, all watchlists, threshold 0.85). Adverse media is not requested.
+- **What follows** (`files/app/lib/sanctions-screening.ts`):
+  - nothing found → the transfer goes on;
+  - a politically exposed person, warning list or other weaker match → the
+    transfer goes on and staff are shown it (`review`);
+  - a sanctions-list match → the account cannot send until staff decide
+    (`hold`). The user is told only that the account is under review.
+- **Staff:** `infra/scripts/eipay-screening.sh list` shows each open screening
+  with our customer's name and birth date beside the listed person's.
+  `clear ID "Name" "reason"` records that it is a different person;
+  `block ID "Name" "reason"` confirms it. A reason is required both ways.
+  A later re-screening that finds the same match on a cleared account comes
+  back as `review`, not a new hold.
+- **Modes** (`SANCTIONS_SCREENING`): unset, it enforces against Dojah's live
+  service and only records against the sandbox, whose matches are invented.
+- **When the check cannot be made** (enforcing): an account never screened
+  does not send until it can; one screened before carries on. The same when
+  our own record cannot be read or written, so run
+  `sql/sanctions_screenings.sql` **before** switching to live Dojah keys, and
+  keep the Dojah wallet funded: an empty wallet stops every new sender.
+- **Not covered, and to decide:** the recipient is not screened (one more paid
+  check per new recipient); companies are not screened at Tier 4 approval;
+  guests and tier 1 accounts have no verified name to screen; ongoing
+  monitoring by Dojah ($0.15 a person) is not switched on; nobody is alerted
+  to a hold, staff must run `list`.
+- Built from Dojah's published page and tried against a stand-in
+  (`sanctions.test.ts`); not yet run against Dojah.
+
+### 1.17 Privacy notice (18 Dec)
+
+Sections 7.4 to 7.7 are added in English and French: the providers in use and
+what each receives (Privy, Twilio, KudiSMS, Smile ID, Dojah, Anthropic,
+Paycrest, Supabase), processing outside the user's country, sanctions
+screening and the automatic reading of documents with the right to ask for a
+person's review, and how long verification records are kept. The notice's date
+becomes 18 December 2026. **Counsel has not reviewed this wording**, and 7.7
+names no fixed period because the company has not set one.
+
 ## 2. Before eipay goes on the server: the leaked keys
 
 The Drive zip contained eipay's live `.env`. Anyone who had the link has the
