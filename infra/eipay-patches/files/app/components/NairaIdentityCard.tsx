@@ -57,6 +57,16 @@ export default function NairaIdentityCard() {
     return stopCamera;
   }, [load, stopCamera]);
 
+  // The preview is attached once the video element is really on the page, then
+  // brought into view: the profile panel is narrow and it can open off-screen.
+  useEffect(() => {
+    const v = video.current;
+    if (!cameraOn || !v || !stream.current) return;
+    v.srcObject = stream.current;
+    void v.play().catch(() => undefined);
+    v.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [cameraOn]);
+
   const startCamera = async () => {
     setSelfie(null);
     try {
@@ -66,13 +76,6 @@ export default function NairaIdentityCard() {
       });
       stream.current = s;
       setCameraOn(true);
-      // The <video> appears on the next render.
-      setTimeout(() => {
-        if (video.current) {
-          video.current.srcObject = s;
-          void video.current.play().catch(() => undefined);
-        }
-      }, 0);
     } catch {
       setCameraFailed(true);
     }
@@ -195,10 +198,14 @@ export default function NairaIdentityCard() {
               <div className="mt-2 space-y-2">
                 <video
                   ref={video}
+                  autoPlay
                   playsInline
                   muted
-                  className="mx-auto aspect-square w-48 rounded-2xl object-cover"
+                  className="mx-auto aspect-square w-full max-w-[16rem] -scale-x-100 rounded-2xl border-2 border-lavender-500 bg-black object-cover"
                 />
+                <p className="text-center text-xs">
+                  You should see yourself above. Centre your face, then press the button.
+                </p>
                 <button
                   type="button"
                   onClick={takePicture}
