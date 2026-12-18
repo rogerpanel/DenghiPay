@@ -667,9 +667,10 @@ are available to us, so this is a second way to hold one.
 - Built from Dojah's published pages and tried against a stand-in
   (`dojah-id.test.ts`); not yet run against Dojah's sandbox or live service.
 
-### 1.16 Sanctions screening of senders, through Dojah (18 Dec)
+### 1.16 Sanctions screening of senders and companies, through Dojah (18 Dec)
 
-eipay had no sanctions screening. This adds it for the person sending.
+eipay had no sanctions screening. This adds it for the person sending and for
+a company applying for tier 4.
 
 - **When:** the first time an identified account (tier 2 or higher) creates an
   order or prepares a wallet payout, and again once its last screening is
@@ -697,11 +698,17 @@ eipay had no sanctions screening. This adds it for the person sending.
   our own record cannot be read or written, so run
   `sql/sanctions_screenings.sql` **before** switching to live Dojah keys, and
   keep the Dojah wallet funded: an empty wallet stops every new sender.
-- **Not covered, and to decide:** the recipient is not screened (one more paid
-  check per new recipient); companies are not screened at Tier 4 approval;
-  guests and tier 1 accounts have no verified name to screen; ongoing
-  monitoring by Dojah ($0.15 a person) is not switched on; nobody is alerted
-  to a hold, staff must run `list`.
+- **Companies (tier 4):** when staff list pending applications, each company
+  is screened once by its registered name (`schema: organization`).
+  `eipay-business.sh list` shows the result, and `approve` is refused while a
+  sanctions match is undecided or the company could not be screened. The match
+  is decided with `eipay-screening.sh`, like a sender's.
+- **Recipients are not screened** (company decision, 18 Dec): a valid account
+  to pay is enough. This leaves payments to a listed person undetected by us;
+  it rests on the payout partner's own controls and should be put to counsel.
+- **Also not covered:** guests and tier 1 accounts have no verified name to
+  screen; ongoing monitoring by Dojah ($0.15 a person) is not switched on;
+  nobody is alerted to a hold, staff must run `list`.
 - Built from Dojah's published page and tried against a stand-in
   (`sanctions.test.ts`); not yet run against Dojah.
 

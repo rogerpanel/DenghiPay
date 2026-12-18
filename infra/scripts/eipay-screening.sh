@@ -78,6 +78,7 @@ let id = (process.env.SC_ID || "").toLowerCase();
     console.log("id            " + a.id);
     console.log("state         " + (words[a.status] || a.status) + (a.sandbox ? "   [SANDBOX: invented data]" : ""));
     console.log("account       " + a.walletAddress + (h.tier ? " (tier " + h.tier + ")" : ""));
+    if (a.subject === "company") console.log("company       " + (a.subjectName || "?") + " (" + (a.subjectDetail || "?") + ") — tier 4 applicant; the person below applied");
     console.log("our customer  " + (h.verifiedName || "(no name)") + "   born " + (h.dateOfBirth || "?") + "   ID country " + (h.country || "?"));
     console.log("screened      " + a.screenedAt + "   " + (a.matchStatus || "") + (a.riskLevel ? ", risk " + a.riskLevel : ""));
     console.log("matches       sanctions " + a.sanctionsHits + ", politically exposed " + a.pepHits + ", other lists " + a.otherHits);

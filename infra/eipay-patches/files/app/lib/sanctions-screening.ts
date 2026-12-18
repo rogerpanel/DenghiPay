@@ -1,13 +1,17 @@
 /**
- * Sanctions and politically-exposed-person screening of senders, through Dojah.
+ * Sanctions and politically-exposed-person screening, through Dojah, of the
+ * person sending and of a company applying for tier 4. The account being paid
+ * is not screened (company decision, 18 Dec): a valid account is enough.
  * Added by DenghiPay's infra/eipay-patches; not part of the developers' code.
  *
  * Docs: https://docs.dojah.io/api-reference/aml-background/aml-screening
  *
- * An identified account (tier 2 or higher) is screened by name and date of
- * birth the first time it sends money, and again every
- * SANCTIONS_RESCREEN_DAYS. The newest row in `sanctions_screenings` is the
- * account's state:
+ * Sender: an identified account (tier 2 or higher), by name and date of
+ *   birth, the first time it sends money.
+ * Company: a tier 4 application, by its registered name, when staff list it.
+ * Each is screened again once its last screening is older than
+ * SANCTIONS_RESCREEN_DAYS. The newest row in `sanctions_screenings` for a
+ * subject is its state:
  *
  *   clear    nothing found
  *   review   a politically exposed person, warning-list or weaker match:
@@ -33,9 +37,18 @@ export const UNDER_REVIEW_MESSAGE =
 export const CHECK_UNAVAILABLE_MESSAGE =
   'We could not complete a required check just now. Please try again in a few minutes.';
 
+export type ScreeningSubject = 'sender' | 'company';
+
 export interface ScreeningRow {
   id: string;
+  /** The account concerned: the sender, or the applicant for a company. */
   wallet_address: string;
+  subject: ScreeningSubject;
+  /** What identifies the subject: the wallet, or the application id. */
+  subject_key: string;
+  /** Companies only; a sender's name stays in the KYC profile. */
+  subject_name: string | null;
+  subject_detail: string | null;
   status: ScreeningStatus;
   match_status: string | null;
   risk_level: string | null;
@@ -144,6 +157,7 @@ export function decideScreening(
 class ScreeningUnavailable extends Error {}
 
 async function callDojah(
+  schema: 'individual' | 'organization',
   name: string,
   dateOfBirth: string | null,
 ): Promise<Record<string, unknown>> {
@@ -165,7 +179,7 @@ async function callDojah(
         Authorization: process.env.DOJAH_SECRET_KEY as string,
       },
       body: JSON.stringify({
-        schema: 'individual',
+        schema,
         unique_reference: crypto.randomUUID(),
         properties: { names: name, ...(dob ? { date_of_birth: dob } : {}), id_number: '' },
         screening_options: {
@@ -191,11 +205,12 @@ async function callDojah(
   }
 }
 
-async function latestRows(walletAddress: string): Promise<ScreeningRow[]> {
+async function latestRows(subject: ScreeningSubject, key: string): Promise<ScreeningRow[]> {
   const { data, error } = await supabaseAdmin
     .from(SCREENING_TABLE)
     .select('*')
-    .eq('wallet_address', walletAddress.toLowerCase())
+    .eq('subject', subject)
+    .eq('subject_key', key)
     .order('created_at', { ascending: false })
     .limit(20);
   if (error) throw Object.assign(new Error('screening_read_failed'), { code: error.code });
@@ -203,8 +218,93 @@ async function latestRows(walletAddress: string): Promise<ScreeningRow[]> {
 }
 
 export type ScreeningGate =
-  | { allowed: true }
+  | { allowed: true; status?: ScreeningStatus }
   | { allowed: false; status: 403 | 503; message: string };
+
+interface Subject {
+  subject: ScreeningSubject;
+  key: string;
+  walletAddress: string;
+  schema: 'individual' | 'organization';
+  name: string;
+  dateOfBirth?: string | null;
+  /** Stored with the row for staff; never for senders. */
+  storedName?: string;
+  storedDetail?: string;
+  refusedMessage: string;
+}
+
+/** Screens one subject when that is due and says whether it may go on. */
+async function gateSubject(s: Subject, mode: ScreeningMode): Promise<ScreeningGate> {
+  const enforce = mode === 'enforce';
+  const refuse = (status: 403 | 503, message: string): ScreeningGate =>
+    enforce ? { allowed: false, status, message } : { allowed: true };
+
+  const rows = await latestRows(s.subject, s.key);
+  const latest = rows[0] ?? null;
+  if (latest && (latest.status === 'hold' || latest.status === 'blocked')) {
+    return refuse(403, s.refusedMessage);
+  }
+  const ageDays = latest
+    ? (Date.now() - new Date(latest.created_at).getTime()) / 86_400_000
+    : Infinity;
+  if (latest && ageDays < rescreenDays()) return { allowed: true, status: latest.status };
+
+  let entity: Record<string, unknown>;
+  try {
+    entity = await callDojah(s.schema, s.name, s.dateOfBirth ?? null);
+  } catch (error) {
+    note('unavailable', {
+      mode,
+      subject: s.subject,
+      reason: (error as Error).message,
+      screened_before: Boolean(latest),
+    });
+    // A subject screened before carries on through an outage; one never
+    // screened waits until the check can be made.
+    return latest
+      ? { allowed: true, status: latest.status }
+      : refuse(503, CHECK_UNAVAILABLE_MESSAGE);
+  }
+
+  const reading = readScreening(entity);
+  const status = decideScreening(
+    reading,
+    rows.some((r) => r.status === 'cleared'),
+  );
+  const { error: insertError } = await supabaseAdmin.from(SCREENING_TABLE).insert({
+    wallet_address: s.walletAddress.toLowerCase(),
+    subject: s.subject,
+    subject_key: s.key,
+    subject_name: s.storedName ?? null,
+    subject_detail: s.storedDetail ?? null,
+    status,
+    match_status: reading.matchStatus,
+    risk_level: reading.riskLevel,
+    sanctions_hits: reading.sanctions,
+    pep_hits: reading.pep,
+    other_hits: reading.other,
+    summary: reading.hits,
+    sandbox: dojahIsSandbox(),
+  });
+  if (insertError) {
+    note('error', { stage: 'insert', code: insertError.code, mode, subject: s.subject });
+    // A result that cannot be recorded is not relied on.
+    return status === 'hold'
+      ? refuse(403, s.refusedMessage)
+      : latest
+        ? { allowed: true, status: latest.status }
+        : refuse(503, CHECK_UNAVAILABLE_MESSAGE);
+  }
+  note(status, {
+    mode,
+    subject: s.subject,
+    sanctions: reading.sanctions,
+    pep: reading.pep,
+    other: reading.other,
+  });
+  return status === 'hold' ? refuse(403, s.refusedMessage) : { allowed: true, status };
+}
 
 /**
  * Whether this account may send money as far as screening is concerned,
@@ -215,9 +315,8 @@ export async function screeningGate(
 ): Promise<ScreeningGate> {
   const mode = screeningMode();
   if (mode === 'off' || !walletAddress || walletAddress === 'guest') return { allowed: true };
-  const enforce = mode === 'enforce';
   const refuse = (status: 403 | 503, message: string): ScreeningGate =>
-    enforce ? { allowed: false, status, message } : { allowed: true };
+    mode === 'enforce' ? { allowed: false, status, message } : { allowed: true };
 
   try {
     const { data: profile, error: profileError } = await supabaseAdmin
@@ -229,67 +328,89 @@ export async function screeningGate(
     // Unidentified accounts have no name to screen; their limits are tier 0 and 1.
     if (!profile || Number(profile.tier ?? 0) < 2) return { allowed: true };
 
-    const rows = await latestRows(walletAddress);
-    const latest = rows[0] ?? null;
-    if (latest && (latest.status === 'hold' || latest.status === 'blocked')) {
-      return refuse(403, UNDER_REVIEW_MESSAGE);
-    }
-    const ageDays = latest
-      ? (Date.now() - new Date(latest.created_at).getTime()) / 86_400_000
-      : Infinity;
-    if (latest && ageDays < rescreenDays()) return { allowed: true };
-
     const name = typeof profile.full_name === 'string' ? profile.full_name.trim() : '';
+    const key = walletAddress.toLowerCase();
     if (!name) {
       // Identified but nameless: nothing to screen. Against the live service
-      // that should not happen, and the account does not send until it is fixed.
+      // that should not happen. A hold or an earlier screening still counts;
+      // otherwise the account does not send until it is fixed.
+      const rows = await latestRows('sender', key);
+      if (rows[0] && rows[0].status !== 'hold' && rows[0].status !== 'blocked') {
+        return { allowed: true, status: rows[0].status };
+      }
       note('no_name', { mode });
       return refuse(403, UNDER_REVIEW_MESSAGE);
     }
-
-    let entity: Record<string, unknown>;
-    try {
-      entity = await callDojah(name, (profile.date_of_birth as string | null) ?? null);
-    } catch (error) {
-      note('unavailable', {
-        mode,
-        reason: (error as Error).message,
-        screened_before: Boolean(latest),
-      });
-      // An account screened before keeps working through an outage; one never
-      // screened does not send until the check can be made.
-      return latest ? { allowed: true } : refuse(503, CHECK_UNAVAILABLE_MESSAGE);
-    }
-
-    const reading = readScreening(entity);
-    const status = decideScreening(
-      reading,
-      rows.some((r) => r.status === 'cleared'),
+    return await gateSubject(
+      {
+        subject: 'sender',
+        key,
+        walletAddress,
+        schema: 'individual',
+        name,
+        dateOfBirth: (profile.date_of_birth as string | null) ?? null,
+        refusedMessage: UNDER_REVIEW_MESSAGE,
+      },
+      mode,
     );
-    const { error: insertError } = await supabaseAdmin.from(SCREENING_TABLE).insert({
-      wallet_address: walletAddress.toLowerCase(),
-      status,
-      match_status: reading.matchStatus,
-      risk_level: reading.riskLevel,
-      sanctions_hits: reading.sanctions,
-      pep_hits: reading.pep,
-      other_hits: reading.other,
-      summary: reading.hits,
-      sandbox: dojahIsSandbox(),
-    });
-    if (insertError) {
-      note('error', { stage: 'insert', code: insertError.code, mode });
-      // A result that cannot be recorded is not relied on.
-      return status === 'hold'
-        ? refuse(403, UNDER_REVIEW_MESSAGE)
-        : latest
-          ? { allowed: true }
-          : refuse(503, CHECK_UNAVAILABLE_MESSAGE);
-    }
-    note(status, { mode, sanctions: reading.sanctions, pep: reading.pep, other: reading.other });
-    return status === 'hold' ? refuse(403, UNDER_REVIEW_MESSAGE) : { allowed: true };
   } catch (error) {
     note('error', { stage: 'gate', code: (error as { code?: string }).code, mode });
     return refuse(503, CHECK_UNAVAILABLE_MESSAGE);
+  }
+}
+
+export interface CompanyScreening {
+  /** null when screening is off or could not be made. */
+  status: ScreeningStatus | null;
+  /** True when approval must wait: a match staff have not cleared, or no check possible. */
+  blocksApproval: boolean;
+  reason: string | null;
+}
+
+/**
+ * Screens a tier 4 applicant company by its registered name, once, and says
+ * whether staff may approve it. Never throws.
+ */
+export async function screenCompany(application: {
+  id: string;
+  wallet_address: string;
+  legal_name: string;
+  country: string;
+}): Promise<CompanyScreening> {
+  const mode = screeningMode();
+  if (mode === 'off') return { status: null, blocksApproval: false, reason: null };
+  try {
+    const gate = await gateSubject(
+      {
+        subject: 'company',
+        key: application.id,
+        walletAddress: application.wallet_address,
+        schema: 'organization',
+        name: application.legal_name,
+        storedName: application.legal_name,
+        storedDetail: application.country,
+        refusedMessage: 'sanctions_match',
+      },
+      // Asked as if enforcing, so that a match or an outage is reported here;
+      // whether it then blocks approval follows the real mode below.
+      'enforce',
+    );
+    if (gate.allowed)
+      return { status: gate.status ?? 'clear', blocksApproval: false, reason: null };
+    const match = gate.status === 403;
+    return {
+      status: match ? 'hold' : null,
+      blocksApproval: mode === 'enforce',
+      reason: match
+        ? 'The company name matches a sanctions list. Decide that screening first with eipay-screening.sh.'
+        : 'The company could not be screened just now. Try again in a few minutes.',
+    };
+  } catch (error) {
+    note('error', { stage: 'company', code: (error as { code?: string }).code, mode });
+    return {
+      status: null,
+      blocksApproval: mode === 'enforce',
+      reason: 'The company could not be screened just now. Try again in a few minutes.',
+    };
   }
 }

@@ -40,10 +40,11 @@ export async function GET(request: NextRequest) {
     .limit(1000);
   if (error) return fail(500, `Could not read the screenings (${error.code ?? 'unknown'}).`);
 
-  // The newest screening of each account is its state.
+  // The newest screening of each sender or company is its state.
   const newest = new Map<string, ScreeningRow>();
   for (const row of (data ?? []) as ScreeningRow[]) {
-    if (!newest.has(row.wallet_address)) newest.set(row.wallet_address, row);
+    const key = `${row.subject}:${row.subject_key}`;
+    if (!newest.has(key)) newest.set(key, row);
   }
   const rows = [...newest.values()].filter(
     (r) => wanted === 'all' || r.status === 'hold' || r.status === 'review',
@@ -59,6 +60,9 @@ export async function GET(request: NextRequest) {
       return {
         id: row.id,
         walletAddress: row.wallet_address,
+        subject: row.subject,
+        subjectName: row.subject_name,
+        subjectDetail: row.subject_detail,
         status: row.status,
         matchStatus: row.match_status,
         riskLevel: row.risk_level,

@@ -11,9 +11,10 @@ const db: { profile: Row | null; rows: Row[]; insertFails: boolean; readFails: b
 jest.mock('@/app/lib/supabase', () => ({
   supabaseAdmin: {
     from: (t: string) => {
+      const filters: ((r: Row) => boolean)[] = [];
       const q: Record<string, unknown> = {
         select: () => q,
-        eq: () => q,
+        eq: (k: string, v: unknown) => (filters.push((r) => r[k] === undefined || r[k] === v), q),
         ilike: () => q,
         order: () => q,
         limit: () => q,
@@ -27,7 +28,13 @@ jest.mock('@/app/lib/supabase', () => ({
           Promise.resolve(
             db.readFails
               ? { data: null, error: { code: '42P01' } }
-              : { data: t === 'sanctions_screenings' ? db.rows : [], error: null },
+              : {
+                  data:
+                    t === 'sanctions_screenings'
+                      ? db.rows.filter((r) => filters.every((f) => f(r)))
+                      : [],
+                  error: null,
+                },
           ).then(ok),
       };
       return q;
@@ -40,6 +47,7 @@ jest.mock('@/app/lib/address-recheck', () => ({
 }));
 
 import {
+  screenCompany,
   decideScreening,
   readScreening,
   screeningGate,
@@ -123,8 +131,8 @@ describe('the mode', () => {
 
 describe('before a transfer', () => {
   it('screens an identified account once, by name and day-first date of birth, and lets a clear one send', async () => {
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       schema: 'individual',
@@ -136,8 +144,8 @@ describe('before a transfer', () => {
 
   it('does not screen guests or accounts below tier 2', async () => {
     db.profile = { tier: 1, full_name: null };
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
-    expect(await screeningGate('guest')).toEqual({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
+    expect(await screeningGate('guest')).toMatchObject({ allowed: true });
     expect(sent).toHaveLength(0);
   });
 
@@ -155,13 +163,13 @@ describe('before a transfer', () => {
 
   it('lets a politically exposed person send, with a flag for staff', async () => {
     answer = { status: 200, entity: { results: [hit('PEP')] } };
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
     expect(db.rows[0].status).toBe('review');
   });
 
   it('lets a staff-cleared account send and keeps a staff-blocked one out', async () => {
     db.rows = [{ status: 'cleared', created_at: new Date().toISOString() }];
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
     db.rows = [{ status: 'blocked', created_at: new Date().toISOString() }];
     expect(await screeningGate(WALLET)).toMatchObject({ allowed: false, status: 403 });
   });
@@ -183,7 +191,7 @@ describe('before a transfer', () => {
     db.rows = [
       { status: 'clear', created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() },
     ];
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
   });
 
   it('does not let an identified account with no name on record send', async () => {
@@ -203,11 +211,11 @@ describe('before a transfer', () => {
   it('in monitor mode records everything and stops nobody', async () => {
     process.env.DOJAH_BASE_URL = 'https://sandbox.dojah.io';
     answer = { status: 200, entity: { results: [hit('Sanctions')] } };
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
     expect(db.rows[0]).toMatchObject({ status: 'hold', sandbox: true });
     answer = 'down';
     db.rows = [];
-    expect(await screeningGate(WALLET)).toEqual({ allowed: true });
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true });
   });
 
   it('never writes the name or date of birth to the log', async () => {
@@ -219,9 +227,70 @@ describe('before a transfer', () => {
   });
 });
 
+describe('a company applying for tier 4', () => {
+  const application = {
+    id: 'app-1',
+    wallet_address: WALLET,
+    legal_name: 'Northwind Trading Ltd',
+    country: 'NG',
+  };
+
+  it('is screened once as an organisation, by its registered name, and may be approved when clear', async () => {
+    expect(await screenCompany(application)).toMatchObject({
+      status: 'clear',
+      blocksApproval: false,
+    });
+    await screenCompany(application);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      schema: 'organization',
+      properties: { names: 'Northwind Trading Ltd' },
+    });
+    expect(db.rows[0]).toMatchObject({
+      subject: 'company',
+      subject_key: 'app-1',
+      subject_name: 'Northwind Trading Ltd',
+    });
+  });
+
+  it('cannot be approved on a sanctions match until staff clear it', async () => {
+    answer = { status: 200, entity: { results: [hit('Sanctions')] } };
+    expect(await screenCompany(application)).toMatchObject({
+      status: 'hold',
+      blocksApproval: true,
+    });
+    db.rows[0].status = 'cleared';
+    expect(await screenCompany(application)).toMatchObject({
+      status: 'cleared',
+      blocksApproval: false,
+    });
+  });
+
+  it('cannot be approved while it cannot be screened', async () => {
+    answer = 'down';
+    expect(await screenCompany(application)).toMatchObject({ status: null, blocksApproval: true });
+  });
+
+  it('is reported but does not block approval against the sandbox', async () => {
+    process.env.DOJAH_BASE_URL = 'https://sandbox.dojah.io';
+    answer = { status: 200, entity: { results: [hit('Sanctions')] } };
+    expect(await screenCompany(application)).toMatchObject({
+      status: 'hold',
+      blocksApproval: false,
+    });
+  });
+
+  it("does not disturb the sender's own screening", async () => {
+    answer = { status: 200, entity: { results: [hit('Sanctions')] } };
+    await screenCompany(application);
+    answer = { status: 200, entity: { results: [] } };
+    expect(await screeningGate(WALLET)).toMatchObject({ allowed: true, status: 'clear' });
+  });
+});
+
 describe('the transfer gate', () => {
   it('asks screening first, then the address hold', async () => {
-    expect(await transferGate(WALLET)).toEqual({ allowed: true });
+    expect(await transferGate(WALLET)).toMatchObject({ allowed: true });
     (isAccountOnHold as jest.Mock).mockResolvedValue(true);
     expect(await transferGate(WALLET)).toEqual({
       allowed: false,

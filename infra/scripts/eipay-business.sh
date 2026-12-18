@@ -95,6 +95,13 @@ let id = (process.env.BV_ID || "").toLowerCase();
     } else if (c && c.status !== "not_configured") {
       console.log("auto-reading  " + (c.flags[0] || "not available"));
     }
+    const sc = a.screening;
+    if (sc && sc.status) {
+      const w = { clear: "✓ company name not on any list", review: "! possible match on a watch list — see eipay-screening.sh list", cleared: "✓ a match was cleared by staff", hold: "✗ SANCTIONS MATCH — decide it with eipay-screening.sh before approving", blocked: "✗ sanctions match confirmed by staff" };
+      console.log("screening     " + (w[sc.status] || sc.status));
+    } else if (sc && sc.reason) {
+      console.log("screening     ✗ " + sc.reason);
+    }
     console.log("certificate   " + (a.documentUrl || "(link could not be made)"));
   }
 })().catch((e) => { console.error("✗ " + e.message); process.exit(1); });

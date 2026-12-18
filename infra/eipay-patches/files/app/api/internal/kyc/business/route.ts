@@ -15,6 +15,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/app/lib/supabase';
 import { checkBusinessCertificate, type DocumentCheck } from '@/app/lib/document-check';
+import { screenCompany } from '@/app/lib/sanctions-screening';
 import {
   BUSINESS_PREREQUISITE_TIER,
   BUSINESS_TABLE,
@@ -157,6 +158,8 @@ export async function GET(request: NextRequest) {
         reviewNote: row.review_note,
         documentUrl: signed?.signedUrl ?? null,
         documentCheck: await readCertificate(row),
+        // Pending applications are screened by company name when staff list them.
+        screening: row.status === 'pending' ? await screenCompany(row) : null,
       };
     }),
   );
@@ -188,6 +191,21 @@ export async function POST(request: NextRequest) {
   }
 
   const newStatus = decision === 'approve' ? 'approved' : 'rejected';
+
+  // A company whose name matches a sanctions list is not approved until staff
+  // have decided that screening; nor is one that could not be screened.
+  if (decision === 'approve') {
+    const { data: application } = await supabaseAdmin
+      .from(BUSINESS_TABLE)
+      .select('id, wallet_address, legal_name, country, status')
+      .eq('id', id)
+      .maybeSingle();
+    if (application?.status === 'pending') {
+      const screening = await screenCompany(application);
+      if (screening.blocksApproval)
+        return fail(409, screening.reason ?? 'Screening is not complete.');
+    }
+  }
 
   // Claim the application first: only a pending one can be decided, and only
   // once, whoever else is reviewing at the same moment.
